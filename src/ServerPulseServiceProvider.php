@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace ServerPulse\ServerPulse;
 
+use Illuminate\Config\Repository;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
-use ServerPulse\ServerPulse\Console\Commands\ServerPulseCommand;
+use ServerPulse\ServerPulse\Console\Commands\CollectMetricsCommand;
+use ServerPulse\ServerPulse\Services\MetricsManager;
+use ServerPulse\ServerPulse\Services\MetricsStore;
+use ServerPulse\ServerPulse\Support\ProcFilesystem;
 
 class ServerPulseServiceProvider extends ServiceProvider
 {
@@ -16,7 +21,9 @@ class ServerPulseServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../config/server-pulse.php', 'server-pulse');
 
-        $this->app->singleton(ServerPulse::class);
+        $this->app->singleton(ProcFilesystem::class);
+        $this->app->singleton(MetricsStore::class);
+        $this->app->singleton(MetricsManager::class);
     }
 
     /**
@@ -24,11 +31,13 @@ class ServerPulseServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        $this->loadRoutesFrom(__DIR__.'/../routes/server-pulse.php');
+        $this->registerGate();
 
-        $this->loadViewsFrom(__DIR__.'/../resources/views', 'server-pulse');
+        $config = $this->app->make(Repository::class);
 
-        $this->loadTranslationsFrom(__DIR__.'/../lang', 'server-pulse');
+        if ($config->boolean('server-pulse.enabled') && $config->boolean('server-pulse.dashboard.enabled')) {
+            $this->loadRoutesFrom(__DIR__.'/../routes/server-pulse.php');
+        }
 
         if (! $this->app->runningInConsole()) {
             return;
@@ -38,24 +47,21 @@ class ServerPulseServiceProvider extends ServiceProvider
             __DIR__.'/../config/server-pulse.php' => config_path('server-pulse.php'),
         ], ['server-pulse', 'server-pulse-config']);
 
-        $this->publishes([
-            __DIR__.'/../resources/views' => resource_path('views/vendor/server-pulse'),
-        ], ['server-pulse', 'server-pulse-views']);
-
-        $this->publishes([
-            __DIR__.'/../lang' => $this->app->langPath('vendor/server-pulse'),
-        ], ['server-pulse', 'server-pulse-lang']);
-
-        $this->publishes([
-            __DIR__.'/../public' => public_path('vendor/server-pulse'),
-        ], ['server-pulse', 'server-pulse-assets']);
-
-        $this->publishesMigrations([
-            __DIR__.'/../database/migrations' => database_path('migrations'),
-        ], ['server-pulse', 'server-pulse-migrations']);
-
         $this->commands([
-            ServerPulseCommand::class,
+            CollectMetricsCommand::class,
         ]);
+    }
+
+    /**
+     * Only local environments may view metrics until the application defines the
+     * "viewServerPulse" gate itself. Defined after boot so the app's definition wins.
+     */
+    private function registerGate(): void
+    {
+        $this->app->booted(function (): void {
+            if (! Gate::has('viewServerPulse')) {
+                Gate::define('viewServerPulse', fn (mixed $user = null): bool => $this->app->environment('local'));
+            }
+        });
     }
 }

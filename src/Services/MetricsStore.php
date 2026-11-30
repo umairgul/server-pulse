@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ServerPulse\ServerPulse\Services;
+
+use Illuminate\Config\Repository as Config;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
+use Illuminate\Contracts\Cache\Repository as Cache;
+use ServerPulse\ServerPulse\DTOs\ServerSnapshot;
+
+/**
+ * Keeps live metrics in a Laravel cache store, namespaced per server.
+ */
+class MetricsStore
+{
+    public function __construct(
+        private readonly CacheFactory $cache,
+        private readonly Config $config,
+    ) {}
+
+    public function putLatest(ServerSnapshot $snapshot): void
+    {
+        $this->store()->put($this->key('latest'), $snapshot->toArray(), $this->ttl());
+    }
+
+    public function latest(): ?ServerSnapshot
+    {
+        $data = $this->store()->get($this->key('latest'));
+
+        /** @var array{server_id: string, collected_at: string, metrics: array<string, array<string, mixed>>, errors?: array<string, string>}|null $data */
+        return is_array($data) ? ServerSnapshot::fromArray($data) : null;
+    }
+
+    /**
+     * Read the counters a collector stored during the previous collection.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function previous(string $collector): ?array
+    {
+        $data = $this->store()->get($this->key("previous:{$collector}"));
+
+        /** @var array<string, mixed>|null $data */
+        return is_array($data) ? $data : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $counters
+     */
+    public function putPrevious(string $collector, array $counters): void
+    {
+        $this->store()->put($this->key("previous:{$collector}"), $counters, $this->ttl());
+    }
+
+    private function store(): Cache
+    {
+        /** @var string|null $store */
+        $store = $this->config->get('server-pulse.storage.store');
+
+        return $this->cache->store($store);
+    }
+
+    private function key(string $suffix): string
+    {
+        return implode(':', [
+            $this->config->string('server-pulse.storage.prefix', 'server-pulse'),
+            $this->config->string('server-pulse.server_id', 'default'),
+            $suffix,
+        ]);
+    }
+
+    /**
+     * Keep live data long enough to survive a few missed collections, but no longer.
+     */
+    private function ttl(): int
+    {
+        return max(60, $this->config->integer('server-pulse.collection_interval', 5) * 12);
+    }
+}

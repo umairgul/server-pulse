@@ -1,7 +1,8 @@
 ---
 name: server-pulse-development
 description: >
-  Configure and apply the Server Pulse package in Laravel applications.
+  Install and configure Server Pulse in a Laravel application to collect Linux server
+  metrics (CPU, memory, disk, network, load, uptime) and read them via facade or JSON API.
 license: MIT
 metadata:
   author: Umair Gul
@@ -9,33 +10,69 @@ metadata:
 
 # Server Pulse
 
-Use this skill when a Laravel application needs to integrate the Server Pulse package.
+Use this skill when a Laravel application needs to collect or read server health metrics with `umairgul/server-pulse`.
 
 ## Primary Goal
 
-- apply the `umairgul/server-pulse` package's public API in the smallest correct way
+- collect metrics in the background with `server-pulse:collect` and read the latest snapshot, never collecting during a web request
 
 ## Workflow
 
-### 1. Inspect the Laravel app context
+### 1. Install and publish config
 
-- confirm the app is a Laravel project
-- inspect the target code paths where the package should be applied
+```bash
+composer require umairgul/server-pulse
+php artisan vendor:publish --tag="server-pulse-config"
+```
 
-### 2. Apply the package's public API
+Metrics are read from Linux procfs. On macOS or Windows only the disk collector works; other collectors report errors in the snapshot.
 
-Document how to integrate Server Pulse here, replacing this placeholder with the integration steps for your package.
+### 2. Schedule collection
 
-## Rules, References, and Templates
+In `routes/console.php`:
 
-Read before executing:
+```php
+use Illuminate\Support\Facades\Schedule;
 
-- no additional resource files for this skill
+Schedule::command('server-pulse:collect')->everyFiveSeconds()->withoutOverlapping();
+```
+
+CPU and network rates need two readings, so the first collection reports `null` for `cpu.usage_percent` and the `*_bytes_per_second` values.
+
+### 3. Authorize the API
+
+`GET /server-pulse/api/metrics` (route name `server-pulse.metrics`) uses the `web` and `auth` middleware plus the `viewServerPulse` gate, which only allows the `local` environment by default. Define the gate in `AppServiceProvider::boot()`:
+
+```php
+Gate::define('viewServerPulse', fn (User $user): bool => $user->is_admin);
+```
+
+### 4. Read metrics in code
+
+```php
+use ServerPulse\ServerPulse\Facades\ServerPulse;
+
+$snapshot = ServerPulse::latest();          // ?ServerSnapshot from the cache
+$snapshot?->metric('memory')['usage_percent'];
+$snapshot?->errors;                          // ['cpu' => 'Unable to read ...']
+```
+
+## Configuration Keys
+
+- `SERVER_PULSE_ENABLED`: master switch for the command and routes
+- `SERVER_PULSE_SERVER_ID`: unique per server when several servers share one cache store
+- `SERVER_PULSE_CACHE_STORE`: cache store for live metrics; Redis is recommended
+- `SERVER_PULSE_PROC_PATH`: procfs root, e.g. a host `/proc` mounted into a container
+- `SERVER_PULSE_PATH`, `server-pulse.dashboard.middleware`: route prefix and middleware
+- `server-pulse.collectors`: enable or disable collectors, set disk `paths` and network `interfaces` / `ignore`
 
 ## Examples
 
-- describe a representative integration scenario for Server Pulse
+- Add a custom collector: implement `ServerPulse\ServerPulse\Contracts\MetricCollector` (`name()` and `collect()`), then add `App\Metrics\QueueCollector::class => ['enabled' => true]` to `server-pulse.collectors`.
+- Verify readings on a server: `php artisan server-pulse:collect --json` and compare with `free -b`, `df -B1`, and `cat /proc/loadavg`.
 
 ## Anti-patterns
 
-- do not document package internals here; keep the skill focused on adoption in Laravel apps
+- calling `ServerPulse::collect()` from controllers or middleware; it reads procfs and should run in the scheduler or a supervised process
+- exposing the metrics route without defining the `viewServerPulse` gate
+- sharing one cache store between servers without setting distinct `SERVER_PULSE_SERVER_ID` values
