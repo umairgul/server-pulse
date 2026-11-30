@@ -29,7 +29,7 @@ php artisan vendor:publish --tag="server-pulse-config"
 ## Requirements
 
 - PHP 8.3+ and Laravel 12 or 13
-- Linux, for CPU, memory, network, load, and uptime metrics (read from `/proc`). Disk metrics work on any OS. On other systems the unavailable collectors report an error in the snapshot instead of failing the whole collection.
+- Linux, for CPU, memory, network, load, uptime, and service metrics (read from `/proc`). Disk metrics work on any OS. On other systems the unavailable collectors report an error in the snapshot instead of failing the whole collection.
 - No root privileges and no shell commands are needed.
 
 ## Usage
@@ -72,6 +72,43 @@ $snapshot?->errors;           // ['network' => 'Unable to read [/proc/net/dev]..
 | `network` | `interfaces[]` counters, plus `rx_bytes_per_second` / `tx_bytes_per_second`          |
 | `load`    | `1m`, `5m`, `15m`                                                                   |
 | `uptime`  | `seconds`                                                                           |
+| `services` | `services[]` with `name`, `running`, `processes`; `queue_workers`; total `processes`  |
+
+### Dashboard
+
+Visit `/server-pulse` (route name `server-pulse.dashboard`) to see:
+
+- overview cards for CPU, memory, disk, network throughput, load average, uptime, and queue workers
+- charts of CPU, memory, disk, and network over the stored history
+- service status, disk partitions, and network interfaces
+
+The dashboard polls the JSON API every `SERVER_PULSE_REFRESH_INTERVAL` seconds. It warns you when the latest snapshot is older than three collection intervals, which usually means the scheduler stopped. It uses Blade, Alpine.js, and Chart.js inlined from the package, so there are no assets to publish and nothing loads from a CDN. It follows the system light or dark theme.
+
+The charts show the most recent `SERVER_PULSE_HISTORY_POINTS` collections (720 by default, one hour at a five-second interval), kept in the same cache store as the latest snapshot.
+
+To customize the markup, publish the views:
+
+```bash
+php artisan vendor:publish --tag="server-pulse-views"
+```
+
+### Service status
+
+The `services` collector checks whether processes for Nginx, PHP-FPM, MySQL/MariaDB, Redis, and Supervisor are running, and counts queue worker processes (`artisan queue:work` and Horizon). It reports that a process exists, not that the service is answering requests. Adjust the process names in `config/server-pulse.php`:
+
+```php
+Collectors\ServicesCollector::class => [
+    'enabled' => true,
+    'services' => [
+        'Nginx' => ['nginx'],
+        'PHP-FPM' => ['php-fpm*'],
+        'Caddy' => ['caddy'],
+    ],
+    'queue_workers' => ['artisan queue:work', 'artisan horizon'],
+],
+```
+
+Process names are matched against `/proc/<pid>/comm`, which the kernel truncates to 15 characters, and `*` wildcards are allowed.
 
 ### JSON API
 
@@ -81,7 +118,13 @@ The latest snapshot is available at `GET /server-pulse/api/metrics` (route name 
 { "data": { "server_id": "web-1", "collected_at": "2026-11-30T10:00:00+00:00", "metrics": { ... }, "errors": {} } }
 ```
 
-The route uses the `web` and `auth` middleware and the `viewServerPulse` gate. By default the gate only allows access in the `local` environment. Define it in your `AppServiceProvider` to allow others:
+Chart history is available at `GET /server-pulse/api/history` (route name `server-pulse.history`). Pass `?since=<unix ms>` to receive only newer points:
+
+```json
+{ "data": [ { "t": 1764496800000, "cpu": 12.5, "memory": 41.2, "disk": 71.3, "rx": 1384120.5, "tx": 312400.25, "load": 0.52 } ] }
+```
+
+All routes use the `web` and `auth` middleware and the `viewServerPulse` gate. By default the gate only allows access in the `local` environment. Define it in your `AppServiceProvider` to allow others:
 
 ```php
 use Illuminate\Support\Facades\Gate;
@@ -100,8 +143,10 @@ Gate::define('viewServerPulse', fn (User $user): bool => $user->is_admin);
 | `SERVER_PULSE_COLLECTION_INTERVAL` | `5`            | Seconds between runs; sizes the cache lifetime             |
 | `SERVER_PULSE_DASHBOARD_ENABLED`   | `true`         | Registers the HTTP routes                                  |
 | `SERVER_PULSE_PATH`                | `server-pulse` | Route prefix                                               |
+| `SERVER_PULSE_REFRESH_INTERVAL`    | `5`            | Seconds between dashboard polls                            |
+| `SERVER_PULSE_HISTORY_POINTS`      | `720`          | Number of collections kept for the charts                  |
 
-Collectors are listed under `collectors` in `config/server-pulse.php`. Each one can be disabled there, and some take options: disk `paths` (default `['/']`) and network `interfaces` / `ignore` (default ignores `lo`).
+Collectors are listed under `collectors` in `config/server-pulse.php`. Each one can be disabled there, and some take options: disk `paths` (default `['/']`), network `interfaces` / `ignore` (default ignores `lo`), and the services and queue worker patterns.
 
 ### Custom collectors
 

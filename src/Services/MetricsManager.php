@@ -46,6 +46,7 @@ class MetricsManager
         );
 
         $this->store->putLatest($snapshot);
+        $this->store->pushHistory($snapshot->toHistoryPoint());
 
         return $snapshot;
     }
@@ -53,6 +54,23 @@ class MetricsManager
     public function latest(): ?ServerSnapshot
     {
         return $this->store->latest();
+    }
+
+    /**
+     * Chart points in collection order, optionally only those collected after the given
+     * Unix millisecond timestamp.
+     *
+     * @return list<array<string, int|float|null>>
+     */
+    public function history(?int $sinceMs = null): array
+    {
+        $history = $this->store->history();
+
+        if ($sinceMs === null) {
+            return $history;
+        }
+
+        return array_values(array_filter($history, fn (array $point): bool => ($point['t'] ?? 0) > $sinceMs));
     }
 
     /**

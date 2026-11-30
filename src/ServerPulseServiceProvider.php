@@ -39,6 +39,8 @@ class ServerPulseServiceProvider extends ServiceProvider
             $this->loadRoutesFrom(__DIR__.'/../routes/server-pulse.php');
         }
 
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'server-pulse');
+
         if (! $this->app->runningInConsole()) {
             return;
         }
@@ -46,6 +48,10 @@ class ServerPulseServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__.'/../config/server-pulse.php' => config_path('server-pulse.php'),
         ], ['server-pulse', 'server-pulse-config']);
+
+        $this->publishes([
+            __DIR__.'/../resources/views' => resource_path('views/vendor/server-pulse'),
+        ], ['server-pulse', 'server-pulse-views']);
 
         $this->commands([
             CollectMetricsCommand::class,

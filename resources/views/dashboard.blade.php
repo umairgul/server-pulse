@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Server Pulse</title>
+    <style>{!! $assets['css'] !!}</style>
+</head>
+<body>
+<div class="sp-shell" x-data="serverPulse(@js($options))" x-cloak>
+
+    <header class="sp-header">
+        <div class="sp-title">
+            <h1>Server Pulse</h1>
+            <span class="sp-server" x-text="snapshot?.server_id ?? ''"></span>
+        </div>
+        <div class="sp-meta">
+            <span>Updated <span x-text="updatedLabel"></span></span>
+            <span class="sp-pill" x-bind:class="'is-' + status" x-text="statusLabel"></span>
+        </div>
+    </header>
+
+    <div class="sp-banner is-error" x-show="error" role="alert">
+        <strong>Unable to refresh metrics</strong>
+        <span x-text="error"></span>
+    </div>
+
+    <div class="sp-banner" x-show="status === 'stale'" role="status">
+        <strong>Metrics are out of date</strong>
+        The last snapshot is older than three collection intervals. Check that the scheduler or the process running <code>server-pulse:collect</code> is still running.
+    </div>
+
+    <div class="sp-banner" x-show="errors.length" role="status">
+        <strong>Some metrics could not be collected</strong>
+        <ul>
+            <template x-for="item in errors" x-bind:key="item.collector">
+                <li><span x-text="item.collector"></span>: <span x-text="item.message"></span></li>
+            </template>
+        </ul>
+    </div>
+
+    <section class="sp-empty" x-show="status === 'empty'">
+        <h2>No metrics collected yet</h2>
+        <p>Schedule the collector, or run it once to take a first snapshot.</p>
+        <code>php artisan server-pulse:collect</code>
+    </section>
+
+    <main x-show="snapshot">
+        <section class="sp-grid sp-cards" aria-label="Overview">
+            <article class="sp-card">
+                <h2>CPU</h2>
+                <div class="sp-value" x-text="percent(cpu?.usage_percent)"></div>
+                <div class="sp-sub" x-text="cpu ? cpu.cores + (cpu.cores === 1 ? ' core' : ' cores') : '—'"></div>
+                <div class="sp-meter"><div x-bind:class="level(cpu?.usage_percent)" x-bind:style="bar(cpu?.usage_percent)"></div></div>
+            </article>
+
+            <article class="sp-card">
+                <h2>Memory</h2>
+                <div class="sp-value" x-text="percent(memory?.usage_percent)"></div>
+                <div class="sp-sub" x-text="memory ? bytes(memory.used) + ' of ' + bytes(memory.total) : '—'"></div>
+                <div class="sp-sub" x-show="memory?.swap_total > 0" x-text="'Swap ' + bytes(memory?.swap_used) + ' of ' + bytes(memory?.swap_total)"></div>
+                <div class="sp-meter"><div x-bind:class="level(memory?.usage_percent)" x-bind:style="bar(memory?.usage_percent)"></div></div>
+            </article>
+
+            <article class="sp-card">
+                <h2>Disk <span class="sp-muted" x-text="primaryDisk ? primaryDisk.path : ''"></span></h2>
+                <div class="sp-value" x-text="percent(primaryDisk?.usage_percent)"></div>
+                <div class="sp-sub" x-text="primaryDisk ? bytes(primaryDisk.free) + ' free of ' + bytes(primaryDisk.total) : '—'"></div>
+                <div class="sp-meter"><div x-bind:class="level(primaryDisk?.usage_percent)" x-bind:style="bar(primaryDisk?.usage_percent)"></div></div>
+            </article>
+
+            <article class="sp-card">
+                <h2>Network</h2>
+                <div class="sp-pair">
+                    <div><span>Download</span><b x-text="rate(network?.rx_bytes_per_second)"></b></div>
+                    <div><span>Upload</span><b x-text="rate(network?.tx_bytes_per_second)"></b></div>
+                </div>
+            </article>
+
+            <article class="sp-card">
+                <h2>Load average</h2>
+                <div class="sp-value" x-text="load ? load['1m'].toFixed(2) : '—'"></div>
+                <div class="sp-sub" x-text="load ? '5m ' + load['5m'].toFixed(2) + ' · 15m ' + load['15m'].toFixed(2) : '—'"></div>
+                <div class="sp-sub" x-show="loadPerCore !== null" x-text="(loadPerCore ?? 0).toFixed(2) + ' per core'"></div>
+            </article>
+
+            <article class="sp-card">
+                <h2>Uptime</h2>
+                <div class="sp-value" x-text="duration(uptime)"></div>
+                <div class="sp-sub" x-show="queueWorkers !== null" x-text="queueWorkers + (queueWorkers === 1 ? ' queue worker' : ' queue workers')"></div>
+            </article>
+        </section>
+
+        <section class="sp-grid sp-charts" aria-label="Performance charts">
+            <article class="sp-card">
+                <h2>CPU utilization</h2>
+                <div class="sp-chart"><canvas data-chart="cpu" aria-label="CPU utilization over time" role="img"></canvas></div>
+            </article>
+            <article class="sp-card">
+                <h2>Memory usage</h2>
+                <div class="sp-chart"><canvas data-chart="memory" aria-label="Memory usage over time" role="img"></canvas></div>
+            </article>
+            <article class="sp-card">
+                <h2>Network traffic</h2>
+                <div class="sp-chart"><canvas data-chart="network" aria-label="Network traffic over time" role="img"></canvas></div>
+            </article>
+            <article class="sp-card">
+                <h2>Disk usage</h2>
+                <div class="sp-chart"><canvas data-chart="disk" aria-label="Disk usage over time" role="img"></canvas></div>
+            </article>
+        </section>
+
+        <section class="sp-grid sp-tables" aria-label="Details">
+            <article class="sp-card" x-show="services.length">
+                <h2>Services</h2>
+                <table class="sp-table">
+                    <thead><tr><th>Service</th><th>Status</th><th class="num">Processes</th></tr></thead>
+                    <tbody>
+                        <template x-for="service in services" x-bind:key="service.name">
+                            <tr>
+                                <td x-text="service.name"></td>
+                                <td><span class="sp-dot" x-bind:class="service.running && 'is-running'" x-text="service.running ? 'Running' : 'Stopped'"></span></td>
+                                <td class="num" x-text="service.processes"></td>
+                            </tr>
+                        </template>
+                        <tr x-show="queueWorkers !== null">
+                            <td>Queue workers</td>
+                            <td><span class="sp-dot" x-bind:class="queueWorkers > 0 && 'is-running'" x-text="queueWorkers > 0 ? 'Running' : 'Stopped'"></span></td>
+                            <td class="num" x-text="queueWorkers"></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </article>
+
+            <article class="sp-card" x-show="partitions.length">
+                <h2>Disk partitions</h2>
+                <div class="sp-scroll">
+                    <table class="sp-table">
+                        <thead><tr><th>Path</th><th class="num">Used</th><th class="num">Free</th><th class="num">Total</th><th class="num">Usage</th></tr></thead>
+                        <tbody>
+                            <template x-for="disk in partitions" x-bind:key="disk.path">
+                                <tr>
+                                    <td x-text="disk.path"></td>
+                                    <td class="num" x-text="bytes(disk.used)"></td>
+                                    <td class="num" x-text="bytes(disk.free)"></td>
+                                    <td class="num" x-text="bytes(disk.total)"></td>
+                                    <td class="num" x-bind:class="level(disk.usage_percent)" x-text="percent(disk.usage_percent)"></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </article>
+
+            <article class="sp-card sp-wide" x-show="interfaces.length">
+                <h2>Network interfaces</h2>
+                <div class="sp-scroll">
+                    <table class="sp-table">
+                        <thead><tr><th>Interface</th><th class="num">Down</th><th class="num">Up</th><th class="num">Received</th><th class="num">Sent</th><th class="num">Errors</th></tr></thead>
+                        <tbody>
+                            <template x-for="nic in interfaces" x-bind:key="nic.name">
+                                <tr>
+                                    <td x-text="nic.name"></td>
+                                    <td class="num" x-text="rate(nic.rx_bytes_per_second)"></td>
+                                    <td class="num" x-text="rate(nic.tx_bytes_per_second)"></td>
+                                    <td class="num" x-text="bytes(nic.rx_bytes)"></td>
+                                    <td class="num" x-text="bytes(nic.tx_bytes)"></td>
+                                    <td class="num" x-text="nic.rx_errors + nic.tx_errors"></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </article>
+        </section>
+    </main>
+</div>
+
+@foreach ($assets['scripts'] as $script)
+<script>{!! $script !!}</script>
+@endforeach
+</body>
+</html>

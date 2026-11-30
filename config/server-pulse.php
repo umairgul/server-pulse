@@ -93,6 +93,22 @@ return [
             'enabled' => env('SERVER_PULSE_UPTIME_ENABLED', true),
         ],
 
+        Collectors\ServicesCollector::class => [
+            'enabled' => env('SERVER_PULSE_SERVICES_ENABLED', true),
+
+            // Display name => process names (wildcards allowed, max 15 characters).
+            'services' => [
+                'Nginx' => ['nginx'],
+                'PHP-FPM' => ['php-fpm*'],
+                'MySQL' => ['mysqld', 'mariadbd'],
+                'Redis' => ['redis-server'],
+                'Supervisor' => ['supervisord'],
+            ],
+
+            // Processes whose command line contains any of these count as queue workers.
+            'queue_workers' => ['artisan queue:work', 'artisan horizon'],
+        ],
+
     ],
 
     /*
@@ -101,13 +117,16 @@ return [
     |--------------------------------------------------------------------------
     |
     | The latest snapshot and the previous CPU and network counters are kept
-    | in a Laravel cache store. Redis is recommended in production.
+    | in a Laravel cache store. Redis is recommended in production. The
+    | dashboard charts keep the most recent "history_points" collections
+    | (720 points is one hour at a five-second interval).
     |
     */
 
     'storage' => [
         'store' => env('SERVER_PULSE_CACHE_STORE'),
         'prefix' => 'server-pulse',
+        'history_points' => (int) env('SERVER_PULSE_HISTORY_POINTS', 720),
     ],
 
     /*
@@ -116,6 +135,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | Routes are protected by this middleware and the "viewServerPulse" gate.
+    | The refresh interval is how often the dashboard polls, in seconds, and
+    | is independent of the collection interval.
     |
     */
 
@@ -123,6 +144,7 @@ return [
         'enabled' => env('SERVER_PULSE_DASHBOARD_ENABLED', true),
         'path' => env('SERVER_PULSE_PATH', 'server-pulse'),
         'middleware' => ['web', 'auth'],
+        'refresh_interval' => (int) env('SERVER_PULSE_REFRESH_INTERVAL', 5),
     ],
 
 ];

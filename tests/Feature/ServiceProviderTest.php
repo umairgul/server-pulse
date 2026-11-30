@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\ServiceProvider;
 use ServerPulse\ServerPulse\Collectors\CpuCollector;
+use ServerPulse\ServerPulse\ServerPulseServiceProvider;
 use ServerPulse\ServerPulse\Services\MetricsManager;
 
 it('merges the package config', function () {
@@ -21,16 +23,12 @@ it('registers the collect command', function () {
     expect(Artisan::all())->toHaveKey('server-pulse:collect');
 });
 
-it('publishes the config file', function () {
-    $target = config_path('server-pulse.php');
-    @unlink($target);
+it('publishes the config file under its own tag and the group tag', function (string $tag) {
+    $paths = ServiceProvider::pathsToPublish(ServerPulseServiceProvider::class, $tag);
 
-    $this->artisan('vendor:publish', ['--tag' => 'server-pulse-config'])->assertSuccessful();
-
-    expect($target)->toBeFile();
-
-    unlink($target);
-});
+    expect($paths)->toContain(config_path('server-pulse.php'))
+        ->and(array_search(config_path('server-pulse.php'), $paths, true))->toBeFile();
+})->with(['server-pulse-config', 'server-pulse']);
 
 it('does not register routes when the dashboard is disabled', function () {
     $this->rebootWithConfig(['server-pulse.dashboard.enabled' => false]);

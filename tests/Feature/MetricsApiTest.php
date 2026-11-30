@@ -52,3 +52,27 @@ it('returns the latest stored snapshot', function () {
         ->assertJsonPath('data.collected_at', $snapshot->collectedAt->toIso8601String())
         ->assertJsonPath('data.metrics.uptime.seconds', 93784);
 });
+
+it('returns chart history, optionally only points after a timestamp', function () {
+    Gate::define('viewServerPulse', fn (): bool => true);
+    config()->set('server-pulse.collectors', []);
+    $this->freezeTime();
+
+    $first = ServerPulse::collect()->toHistoryPoint();
+    $this->travel(5)->seconds();
+    $second = ServerPulse::collect()->toHistoryPoint();
+
+    $this->actingAs(apiUser())
+        ->getJson('/server-pulse/api/history')
+        ->assertOk()
+        ->assertExactJson(['data' => [$first, $second]]);
+
+    $this->actingAs(apiUser())
+        ->getJson('/server-pulse/api/history?since='.$first['t'])
+        ->assertOk()
+        ->assertExactJson(['data' => [$second]]);
+});
+
+it('protects the history endpoint with the gate', function () {
+    $this->actingAs(apiUser())->getJson('/server-pulse/api/history')->assertForbidden();
+});

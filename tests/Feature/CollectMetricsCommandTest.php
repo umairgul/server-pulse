@@ -13,7 +13,7 @@ it('collects and stores a snapshot', function () {
     $this->fakeProc(procFixtures());
 
     $this->artisan('server-pulse:collect')
-        ->expectsOutputToContain('Collected cpu, memory, disk, network, load, uptime for server [test-server].')
+        ->expectsOutputToContain('Collected cpu, memory, disk, network, load, uptime, services for server [test-server].')
         ->assertSuccessful();
 
     expect(ServerPulse::latest())->not->toBeNull();

@@ -46,6 +46,30 @@ final readonly class ServerSnapshot implements Arrayable, JsonSerializable
     }
 
     /**
+     * The compact values charted over time. "t" is the collection time in Unix milliseconds,
+     * "disk" is the fullest partition, and "rx" / "tx" are bytes per second.
+     *
+     * @return array{t: int, cpu: float|null, memory: float|null, disk: float|null, rx: float|null, tx: float|null, load: float|null}
+     */
+    public function toHistoryPoint(): array
+    {
+        $partitions = $this->metrics['disk']['partitions'] ?? [];
+        $disk = is_array($partitions)
+            ? array_filter(array_map(fn (mixed $partition): ?float => self::number(is_array($partition) ? ($partition['usage_percent'] ?? null) : null), $partitions), is_float(...))
+            : [];
+
+        return [
+            't' => $this->collectedAt->getTimestampMs(),
+            'cpu' => self::number($this->metrics['cpu']['usage_percent'] ?? null),
+            'memory' => self::number($this->metrics['memory']['usage_percent'] ?? null),
+            'disk' => $disk === [] ? null : max($disk),
+            'rx' => self::number($this->metrics['network']['rx_bytes_per_second'] ?? null),
+            'tx' => self::number($this->metrics['network']['tx_bytes_per_second'] ?? null),
+            'load' => self::number($this->metrics['load']['1m'] ?? null),
+        ];
+    }
+
+    /**
      * @return array{server_id: string, collected_at: string, metrics: array<string, array<string, mixed>>, errors: array<string, string>}
      */
     public function toArray(): array
@@ -64,5 +88,10 @@ final readonly class ServerSnapshot implements Arrayable, JsonSerializable
     public function jsonSerialize(): array
     {
         return $this->toArray();
+    }
+
+    private static function number(mixed $value): ?float
+    {
+        return is_int($value) || is_float($value) ? (float) $value : null;
     }
 }

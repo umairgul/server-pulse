@@ -33,6 +33,35 @@ class MetricsStore
     }
 
     /**
+     * Append a chart point, keeping only the most recent configured number of points.
+     *
+     * @param  array<string, int|float|null>  $point
+     */
+    public function pushHistory(array $point): void
+    {
+        $max = max(1, $this->config->integer('server-pulse.storage.history_points', 720));
+
+        $history = [...$this->history(), $point];
+
+        $this->store()->put(
+            $this->key('history'),
+            array_slice($history, -$max),
+            max(3600, $max * $this->config->integer('server-pulse.collection_interval', 5) * 2),
+        );
+    }
+
+    /**
+     * @return list<array<string, int|float|null>>
+     */
+    public function history(): array
+    {
+        /** @var list<array<string, int|float|null>>|null $history */
+        $history = $this->store()->get($this->key('history'));
+
+        return $history ?? [];
+    }
+
+    /**
      * Read the counters a collector stored during the previous collection.
      *
      * @return array<string, mixed>|null

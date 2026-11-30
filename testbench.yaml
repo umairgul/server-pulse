@@ -1,6 +1,7 @@
 laravel: '@testbench'
 
 providers:
+  - ServerPulse\ServerPulse\ServerPulseServiceProvider
   # - Workbench\App\Providers\WorkbenchServiceProvider
 
 migrations:

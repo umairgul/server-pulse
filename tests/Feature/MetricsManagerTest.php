@@ -20,7 +20,7 @@ it('collects every enabled collector into a stored snapshot', function () {
         ->toBeInstanceOf(ServerSnapshot::class)
         ->serverId->toBe('test-server')
         ->errors->toBe([])
-        ->and(array_keys($snapshot->metrics))->toBe(['cpu', 'memory', 'disk', 'network', 'load', 'uptime'])
+        ->and(array_keys($snapshot->metrics))->toBe(['cpu', 'memory', 'disk', 'network', 'load', 'uptime', 'services'])
         ->and(ServerPulse::latest()?->toArray())->toBe($snapshot->toArray());
 });
 
@@ -32,7 +32,7 @@ it('isolates a failing collector from the others', function () {
 
     expect($snapshot->metric('uptime'))->toBe(['seconds' => 93784])
         ->and($snapshot->metric('disk'))->not->toBeNull()
-        ->and($snapshot->errors)->toHaveKeys(['cpu', 'memory', 'network', 'load']);
+        ->and($snapshot->errors)->toHaveKeys(['cpu', 'memory', 'network', 'load', 'services']);
 });
 
 it('skips disabled collectors', function () {
