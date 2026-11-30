@@ -1,11 +1,17 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
     "name": "umairgul/server-pulse",
-    "description": "Laravel Server Monitoring Package",
+    "description": "Server and application monitoring for Laravel: CPU, memory, disk, network, services, requests, queries, queues, and exceptions, with a dashboard and alerts.",
     "keywords": [
         "laravel",
         "umairgul",
-        "server-pulse"
+        "server-pulse",
+        "monitoring",
+        "server-monitoring",
+        "apm",
+        "dashboard",
+        "alerts",
+        "linux"
     ],
     "homepage": "https://github.com/umairgul/server-pulse",
     "license": "MIT",
@@ -18,7 +24,10 @@
     ],
     "require": {
         "php": "^8.3",
-        "illuminate/support": "^12.0||^13.0"
+        "laravel/framework": "^12.0||^13.0"
+    },
+    "suggest": {
+        "ext-pcntl": "Lets server-pulse:work stop gracefully on SIGTERM and SIGINT."
     },
     "require-dev": {
         "larastan/larastan": "^3.9",

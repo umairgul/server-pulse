@@ -25,6 +25,11 @@
 - `server-pulse:work` long-running collector for Supervisor or systemd, with signal handling, error recovery, and a memory limit.
 - Security headers (`no-store`, `nosniff`, `DENY` framing, `same-origin` referrer) on the dashboard and API.
 
+### Changed
+
+- Require `laravel/framework` instead of `illuminate/support`, since the package uses `Illuminate\Foundation` (request events, the exception handler, event dispatching), which is only distributed with the framework.
+- Suggest `ext-pcntl` for graceful `server-pulse:work` shutdown.
+
 ### Removed
 
 - Skeleton placeholder command, migration, view, translation, and asset publish tags.
