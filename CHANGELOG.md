@@ -1,6 +1,10 @@
 # Release Notes
 
-## [Unreleased](https://github.com/umairgul/server-pulse/commits/main)
+## [Unreleased](https://github.com/umairgul/server-pulse/compare/v0.1.0-beta...main)
+
+## [v0.1.0-beta](https://github.com/umairgul/server-pulse/releases/tag/v0.1.0-beta) - 2026-11-30
+
+First beta. Linux server metrics, dashboard, database history, alerts, and Laravel application monitoring. Not yet validated on production servers; please report any metric that differs from `free`, `df`, `top`, or `ip -s link`.
 
 ### Added
 
