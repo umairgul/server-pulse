@@ -42,7 +42,7 @@ class ApplicationRecorder
     /** @var array<string, float> */
     private array $counters = [];
 
-    /** @var list<array{type: string, key: string, label: string, location: string|null, duration_ms: float|null, occurred_at: CarbonInterface}> */
+    /** @var list<array{type: string, fingerprint: string, label: string, location: string|null, duration_ms: float|null, occurred_at: CarbonInterface}> */
     private array $events = [];
 
     /** @var array<string, float> */
@@ -236,7 +236,7 @@ class ApplicationRecorder
 
         $this->events[] = [
             'type' => $type,
-            'key' => hash('xxh128', $type.'|'.($identity ?? $label)),
+            'fingerprint' => hash('xxh128', $type.'|'.($identity ?? $label)),
             'label' => $label,
             'location' => $location === null ? null : Str::limit($location, 250),
             'duration_ms' => $durationMs === null ? null : round($durationMs, 2),

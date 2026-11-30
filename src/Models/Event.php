@@ -10,12 +10,12 @@ use Illuminate\Support\Facades\Config;
 
 /**
  * A notable application occurrence: a slow request or query, an exception, or a failed job.
- * Events sharing a "key" are the same route, query, exception site, or job class.
+ * Events sharing a "fingerprint" are the same route, query, exception site, or job class.
  *
  * @property int $id
  * @property string $server_id
  * @property string $type
- * @property string $key
+ * @property string $fingerprint
  * @property string $label
  * @property string|null $location
  * @property float|null $duration_ms

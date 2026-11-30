@@ -32,9 +32,9 @@ Skip the migrations only if you set `SERVER_PULSE_DATABASE_ENABLED=false`, which
 
 Metrics are read from Linux procfs. On macOS or Windows only the disk collector works; other collectors report errors in the snapshot.
 
-### 2. Schedule collection
+### 2. Run the collector
 
-In `routes/console.php`:
+In production, run `php artisan server-pulse:work` as a Supervisor or systemd daemon (like a queue worker) and restart it on deploy. Alternatively, schedule it in `routes/console.php`:
 
 ```php
 use Illuminate\Support\Facades\Schedule;
@@ -99,6 +99,7 @@ Requests, queries, queue jobs, and reported exceptions are recorded automaticall
 
 ## Anti-patterns
 
+- running both `server-pulse:work` and the scheduled `server-pulse:collect` on the same server, or more than one worker per server
 - calling `ServerPulse::collect()` from controllers or middleware; it reads procfs and should run in the scheduler or a supervised process
 - exposing the dashboard without defining the `viewServerPulse` gate
 - treating `services[].running` as a health check; it only means a matching process exists

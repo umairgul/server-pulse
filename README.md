@@ -10,7 +10,11 @@
     <a href="https://packagist.org/packages/umairgul/server-pulse"><img src="https://img.shields.io/packagist/dt/umairgul/server-pulse.svg?style=flat-square" alt="Total Downloads"></a>
 </p>
 
-Laravel Server Monitoring Package
+Server and application monitoring for Laravel, built for apps running on their own Linux server (a VPS managed with Ploi, Forge, or by hand).
+
+- **Server metrics**: CPU, memory and swap, disk, network throughput, load average, uptime, service processes (Nginx, PHP-FPM, MySQL, Redis, Supervisor), and queue backlog, read directly from `/proc` with no shell commands and no root access.
+- **Application metrics**: request throughput, response time, 5xx error rate, slow requests and queries, queue jobs, and exceptions.
+- **A dashboard** with live and historical charts, plus **alerts** with email notifications and events for any other channel.
 
 ## Installation
 
@@ -35,18 +39,59 @@ The migrations create `server_pulse_snapshots` (per-minute history), `server_pul
 - PHP 8.3+ and Laravel 12 or 13
 - Linux, for CPU, memory, network, load, uptime, and service metrics (read from `/proc`). Disk metrics work on any OS. On other systems the unavailable collectors report an error in the snapshot instead of failing the whole collection.
 - No root privileges and no shell commands are needed.
+- A cache store shared by your web, queue, and collector processes. Redis is recommended; the `array` store does not persist between processes.
+- Optional: the `pcntl` extension, so `server-pulse:work` stops gracefully on `SIGTERM`.
 
 ## Usage
 
 ### Collecting metrics
 
-Server Pulse never collects metrics during a web request. Schedule the collect command in `routes/console.php`:
+Server Pulse never collects metrics during a web request. Run the collector in one of two ways.
+
+**Option A: a supervised worker (recommended in production).** `server-pulse:work` collects every `collection_interval` seconds in one long-running process. It stops cleanly on `SIGTERM`, keeps going when a collection fails, and exits when it passes its memory limit, so your process manager restarts it. With Supervisor (Ploi and Forge call these "daemons"):
+
+```ini
+[program:server-pulse]
+command=php /home/forge/example.com/artisan server-pulse:work
+user=forge
+autostart=true
+autorestart=true
+stopwaitsecs=10
+stdout_logfile=/home/forge/example.com/storage/logs/server-pulse.log
+```
+
+Or with systemd:
+
+```ini
+# /etc/systemd/system/server-pulse.service
+[Unit]
+Description=Server Pulse collector
+After=network.target
+
+[Service]
+User=www-data
+WorkingDirectory=/var/www/example.com
+ExecStart=/usr/bin/php artisan server-pulse:work
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Restart the worker after each deploy, as you would a queue worker, so it picks up new code and config: `supervisorctl restart server-pulse` or `systemctl restart server-pulse`.
+
+**Option B: the scheduler.** In `routes/console.php`:
 
 ```php
 use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('server-pulse:collect')->everyFiveSeconds()->withoutOverlapping();
 ```
+
+Sub-minute tasks need the scheduler to keep running for the whole minute. That works with the usual `* * * * * php artisan schedule:run` cron entry on Laravel 12 and later, but each run boots a fresh PHP process every five seconds. The worker is lighter.
+
+**Run only one collector per server.** On several servers, give each one its own `SERVER_PULSE_SERVER_ID` if they share a cache store or database.
 
 Each run stores the latest snapshot in your cache. CPU usage and network throughput are calculated from cumulative counters, so they are `null` on the very first run and populated from the second run onward.
 
@@ -272,6 +317,29 @@ class QueueSizeCollector implements MetricCollector
 ```
 
 A collector that throws is recorded in the snapshot's `errors` and does not stop the other collectors.
+
+## Security
+
+The dashboard and API show details about your infrastructure.
+
+- Every route requires the `auth` middleware **and** the `viewServerPulse` gate. Until you define the gate, access is only allowed in the `local` environment. Change the middleware with `server-pulse.dashboard.middleware`, or turn all routes off with `SERVER_PULSE_DASHBOARD_ENABLED=false`.
+- Responses are sent with `Cache-Control: no-store`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: same-origin`.
+- Environment variables, credentials, process command lines, request URLs and payloads, and SQL bindings are never collected. Exception messages are stored unless you set `application.exception_messages` to `false`.
+- Collection needs no root privileges and runs no shell commands. Only the configured disk paths and the configured procfs root are read.
+- The dashboard's scripts are bundled with the package and inlined, so nothing loads from a third-party CDN.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---------|---------------|
+| Dashboard says **Stale** | The collector is not running. Check the worker (`supervisorctl status`) or the scheduler. |
+| Dashboard returns **403** | Define the `viewServerPulse` gate for non-local environments. |
+| `Unable to read [/proc/...]` errors | Not running on Linux, or `/proc` is mounted elsewhere (for example in a container); set `SERVER_PULSE_PROC_PATH`. |
+| CPU usage or network rates are always empty | Each collection needs the previous one's counters from the cache. Use a persistent store such as Redis, not `array`, and keep the collector running. |
+| `6h` / `24h` / `7d` ranges or alerts are empty | Run the migrations, and check your log for reported database errors. History is written once per minute. |
+| No application metrics | The cache store must be shared between web, queue, and collector processes (Redis recommended), and `SERVER_PULSE_APM_ENABLED` must be on. |
+| No alert emails | Set `SERVER_PULSE_ALERT_MAIL` and run a queue worker (notifications are queued). |
+| Values inside Docker don't match the container's limits | `/proc` shows the host's CPU and memory; container cgroup limits are not applied. |
 
 ## Changelog
 

@@ -106,11 +106,11 @@ it('serves application series and the most frequent events', function () {
     Snapshot::query()->create(['server_id' => 'test-server', 'collected_at' => '2026-11-30 11:58:00', 'period_seconds' => 60, 'samples' => 12, 'requests' => 100, 'request_errors' => 4, 'response_ms' => 87.5]);
 
     foreach (['11:10', '11:20', '11:30'] as $minute) {
-        Event::query()->create(['server_id' => 'test-server', 'type' => Event::SLOW_QUERY, 'key' => 'q1', 'label' => 'select * from users', 'location' => 'app/Foo.php:12', 'duration_ms' => 600, 'occurred_at' => "2026-11-30 {$minute}:00"]);
+        Event::query()->create(['server_id' => 'test-server', 'type' => Event::SLOW_QUERY, 'fingerprint' => 'q1', 'label' => 'select * from users', 'location' => 'app/Foo.php:12', 'duration_ms' => 600, 'occurred_at' => "2026-11-30 {$minute}:00"]);
     }
-    Event::query()->create(['server_id' => 'test-server', 'type' => Event::SLOW_QUERY, 'key' => 'q2', 'label' => 'select * from orders', 'duration_ms' => 1500, 'occurred_at' => '2026-11-30 11:40:00']);
-    Event::query()->create(['server_id' => 'test-server', 'type' => Event::SLOW_QUERY, 'key' => 'q3', 'label' => 'too old', 'duration_ms' => 900, 'occurred_at' => '2026-11-30 09:00:00']);
-    Event::query()->create(['server_id' => 'other-server', 'type' => Event::EXCEPTION, 'key' => 'e1', 'label' => 'Other', 'occurred_at' => '2026-11-30 11:40:00']);
+    Event::query()->create(['server_id' => 'test-server', 'type' => Event::SLOW_QUERY, 'fingerprint' => 'q2', 'label' => 'select * from orders', 'duration_ms' => 1500, 'occurred_at' => '2026-11-30 11:40:00']);
+    Event::query()->create(['server_id' => 'test-server', 'type' => Event::SLOW_QUERY, 'fingerprint' => 'q3', 'label' => 'too old', 'duration_ms' => 900, 'occurred_at' => '2026-11-30 09:00:00']);
+    Event::query()->create(['server_id' => 'other-server', 'type' => Event::EXCEPTION, 'fingerprint' => 'e1', 'label' => 'Other', 'occurred_at' => '2026-11-30 11:40:00']);
 
     $this->actingAs(new GenericUser(['id' => 1]))
         ->getJson('/server-pulse/api/application?range=1h')
@@ -140,7 +140,7 @@ it('returns no application data when it is disabled and rejects unknown ranges',
 
 it('prunes old events', function () {
     config()->set('server-pulse.database.retention_days', 1);
-    Event::query()->create(['server_id' => 'test-server', 'type' => Event::EXCEPTION, 'key' => 'old', 'label' => 'Old', 'occurred_at' => '2026-11-27 10:00:00']);
+    Event::query()->create(['server_id' => 'test-server', 'type' => Event::EXCEPTION, 'fingerprint' => 'old', 'label' => 'Old', 'occurred_at' => '2026-11-27 10:00:00']);
 
     recordAt('2026-11-30 10:00:00', cpu: 10);
     recordAt('2026-11-30 10:01:00', cpu: 10);

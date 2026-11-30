@@ -66,7 +66,7 @@ return new class extends Migration
             $table->id();
             $table->string('server_id');
             $table->string('type');
-            $table->string('key', 64);
+            $table->string('fingerprint', 64);
             $table->text('label');
             $table->string('location')->nullable();
             $table->decimal('duration_ms', 12, 2)->nullable();

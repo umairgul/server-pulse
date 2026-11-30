@@ -60,3 +60,15 @@ it('only offers the live range without database history', function () {
         ->get('/server-pulse')
         ->assertViewHas('options', fn (array $options): bool => $options['ranges'] === ['1h']);
 });
+
+it('sends security headers on the dashboard and API', function (string $uri) {
+    Gate::define('viewServerPulse', fn (): bool => true);
+
+    $this->actingAs(new GenericUser(['id' => 1]))
+        ->get($uri)
+        ->assertOk()
+        ->assertHeader('X-Frame-Options', 'DENY')
+        ->assertHeader('X-Content-Type-Options', 'nosniff')
+        ->assertHeader('Referrer-Policy', 'same-origin')
+        ->assertHeader('Cache-Control', 'no-store, private');
+})->with(['/server-pulse', '/server-pulse/api/metrics', '/server-pulse/api/history', '/server-pulse/api/alerts', '/server-pulse/api/application']);

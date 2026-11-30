@@ -19,8 +19,8 @@ it('binds the metrics manager as a singleton', function () {
     expect(app(MetricsManager::class))->toBe(app(MetricsManager::class));
 });
 
-it('registers the collect command', function () {
-    expect(Artisan::all())->toHaveKey('server-pulse:collect');
+it('registers the console commands', function () {
+    expect(Artisan::all())->toHaveKeys(['server-pulse:collect', 'server-pulse:work']);
 });
 
 it('publishes the config file under its own tag and the group tag', function (string $tag) {

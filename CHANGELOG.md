@@ -1,6 +1,6 @@
 # Release Notes
 
-## [Unreleased](https://github.com/umairgul/server-pulse/compare/v0.1.0...1.x)
+## [Unreleased](https://github.com/umairgul/server-pulse/commits/main)
 
 ### Added
 
@@ -22,12 +22,10 @@
 - `server_pulse_events` table and `GET /server-pulse/api/application` with per-minute series and the most frequent slow requests, slow queries, exceptions, and failed jobs.
 - `QueueCollector` for queue backlog, and an `error_rate` alert threshold.
 - Dashboard Application section with request and response time charts.
+- `server-pulse:work` long-running collector for Supervisor or systemd, with signal handling, error recovery, and a memory limit.
+- Security headers (`no-store`, `nosniff`, `DENY` framing, `same-origin` referrer) on the dashboard and API.
 
 ### Removed
 
 - Skeleton placeholder command, migration, view, translation, and asset publish tags.
 
-
-## [v0.1.0](https://github.com/umairgul/server-pulse/compare/...v0.1.0) - 202x-xx-xx
-
-Initial pre-release.

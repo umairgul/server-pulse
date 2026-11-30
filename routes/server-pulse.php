@@ -6,8 +6,9 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Route;
 use ServerPulse\ServerPulse\Http\Controllers\DashboardController;
 use ServerPulse\ServerPulse\Http\Controllers\MetricsController;
+use ServerPulse\ServerPulse\Http\Middleware\SecurityHeaders;
 
-Route::middleware([...Config::array('server-pulse.dashboard.middleware', ['web', 'auth']), 'can:viewServerPulse'])
+Route::middleware([...Config::array('server-pulse.dashboard.middleware', ['web', 'auth']), 'can:viewServerPulse', SecurityHeaders::class])
     ->prefix(Config::string('server-pulse.dashboard.path', 'server-pulse'))
     ->name('server-pulse.')
     ->group(function (): void {

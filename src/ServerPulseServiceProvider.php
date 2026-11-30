@@ -17,6 +17,7 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use ServerPulse\ServerPulse\Console\Commands\CollectMetricsCommand;
+use ServerPulse\ServerPulse\Console\Commands\WorkCommand;
 use ServerPulse\ServerPulse\Services\ApplicationRecorder;
 use ServerPulse\ServerPulse\Services\MetricsManager;
 use ServerPulse\ServerPulse\Services\MetricsStore;
@@ -75,6 +76,7 @@ class ServerPulseServiceProvider extends ServiceProvider
 
         $this->commands([
             CollectMetricsCommand::class,
+            WorkCommand::class,
         ]);
     }
 

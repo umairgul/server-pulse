@@ -176,7 +176,7 @@ class MetricsManager
                 ->where('server_id', $this->config->string('server-pulse.server_id', 'default'))
                 ->where('type', $type)
                 ->where('occurred_at', '>=', Date::now()->subSeconds($seconds))
-                ->groupBy('key')
+                ->groupBy('fingerprint')
                 ->selectRaw('max(label) as label, max(location) as location, count(*) as aggregate_count, max(duration_ms) as max_ms, max(occurred_at) as last_seen')
                 ->orderByDesc('aggregate_count')
                 ->orderByDesc('last_seen')
