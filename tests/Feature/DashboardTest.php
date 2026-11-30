@@ -37,6 +37,7 @@ it('renders the dashboard with inlined assets and polling options', function () 
             'metricsUrl' => 'http://localhost/server-pulse/api/metrics',
             'historyUrl' => 'http://localhost/server-pulse/api/history',
             'alertsUrl' => 'http://localhost/server-pulse/api/alerts',
+            'applicationUrl' => 'http://localhost/server-pulse/api/application',
             'ranges' => ['1h', '6h', '24h', '7d'],
             'refreshInterval' => 10,
             'collectionInterval' => 5,

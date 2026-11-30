@@ -24,6 +24,9 @@ class DashboardController
                 'metricsUrl' => route('server-pulse.metrics'),
                 'historyUrl' => route('server-pulse.history'),
                 'alertsUrl' => route('server-pulse.alerts'),
+                'applicationUrl' => $config->boolean('server-pulse.database.enabled') && $config->boolean('server-pulse.application.enabled')
+                    ? route('server-pulse.application')
+                    : null,
                 'ranges' => $config->boolean('server-pulse.database.enabled')
                     ? ['1h', ...array_keys(MetricsController::STORED_RANGES)]
                     : ['1h'],

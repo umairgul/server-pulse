@@ -28,7 +28,7 @@ php artisan vendor:publish --tag="server-pulse-migrations"
 php artisan migrate
 ```
 
-The migrations create `server_pulse_snapshots` (per-minute history) and `server_pulse_alerts`. If you don't want database history or alerts, set `SERVER_PULSE_DATABASE_ENABLED=false` and skip the migrations.
+The migrations create `server_pulse_snapshots` (per-minute history), `server_pulse_alerts`, and `server_pulse_events` (slow requests and queries, exceptions, failed jobs). If you don't want database history or alerts, set `SERVER_PULSE_DATABASE_ENABLED=false` and skip the migrations.
 
 ## Requirements
 
@@ -77,6 +77,7 @@ $snapshot?->errors;           // ['network' => 'Unable to read [/proc/net/dev]..
 | `load`    | `1m`, `5m`, `15m`                                                                   |
 | `uptime`  | `seconds`                                                                           |
 | `services` | `services[]` with `name`, `running`, `processes`; `queue_workers`; total `processes`  |
+| `queue`   | `connection`, `queues[]` with `name` and `size`, `total` backlog                     |
 
 ### Dashboard
 
@@ -118,6 +119,7 @@ Each aggregated minute is compared with the thresholds in `config/server-pulse.p
 | `memory` | 80%     | 95%      | Average memory usage       |
 | `disk`   | 80%     | 95%      | Fullest monitored partition |
 | `load`   | off     | off      | Average 1-minute load (size it to your core count) |
+| `error_rate` | 5%  | 15%      | Share of 5xx responses, for minutes with at least 20 requests |
 
 These defaults are examples, not universal rules. Set a level to `null` to disable it. Because thresholds are checked against minute averages, a five-second spike does not trigger an alert.
 
@@ -143,6 +145,40 @@ Event::listen(function (AlertTriggered $event) {
 ```
 
 Open alerts are listed at the top of the dashboard.
+
+### Application monitoring
+
+Server Pulse also records how your Laravel application itself is performing, with no middleware to register:
+
+| Signal     | Recorded                                                                                   |
+|------------|--------------------------------------------------------------------------------------------|
+| Requests   | Count, 5xx errors, average response time, and slow requests (≥ `SERVER_PULSE_SLOW_REQUEST_MS`, default 1000) by route pattern such as `GET /users/{user}` |
+| Queries    | Count and slow queries (≥ `SERVER_PULSE_SLOW_QUERY_MS`, default 500) with the SQL and the application file and line that ran them |
+| Queue jobs | Processed, failed, average duration, and failed job classes; backlog of the configured queues |
+| Exceptions | Every reported exception, grouped by class and throw site                                  |
+
+The dashboard's **Application** section shows per-minute requests, response time, error rate, queries, jobs, and queue backlog, plus the most frequent slow requests, slow queries, exceptions, and failed jobs for the selected range. It needs database history to be enabled.
+
+How it stays cheap and safe:
+
+- Metrics are buffered in memory and written once, **after the response has been sent**, as atomic per-minute cache counters. Use Redis in production.
+- Slow requests and queries, exceptions, and failed jobs are written to `server_pulse_events`, with at most 20 per request or job.
+- Recording failures, for example Redis or the database being down, are swallowed and never break your application.
+- Routes are stored as URI patterns, never full URLs. SQL keeps its `?` placeholders and bindings are never stored, including inside `QueryException` messages. Set `application.exception_messages` to `false` to store exception class names only.
+- On busy applications, set `SERVER_PULSE_APM_SAMPLE_RATE` (for example `0.1`). Counters are scaled up, and slow queries, exceptions, and failed jobs are always recorded.
+- Health checks and tools are ignored by default (`up`, `telescope*`, `horizon*`, `_debugbar*`), as is the dashboard itself.
+
+An HTTP error-rate alert (5% warning, 15% critical) is checked for minutes with at least 20 requests.
+
+Queue backlog is read from the `default` queue of the default connection. Configure others on `QueueCollector`:
+
+```php
+Collectors\QueueCollector::class => [
+    'enabled' => true,
+    'connection' => 'redis',
+    'queues' => ['default', 'emails'],
+],
+```
 
 ### Service status
 
@@ -176,7 +212,7 @@ Chart history is available at `GET /server-pulse/api/history` (route name `serve
 { "data": [ { "t": 1764496800000, "cpu": 12.5, "memory": 41.2, "disk": 71.3, "rx": 1384120.5, "tx": 312400.25, "load": 0.52 } ] }
 ```
 
-Stored history is available with `?range=6h`, `24h`, or `7d` (downsampled to at most 720 points). Open alerts and those resolved in the last day are available at `GET /server-pulse/api/alerts`.
+Stored history is available with `?range=6h`, `24h`, or `7d` (downsampled to at most 720 points). Open alerts and those resolved in the last day are available at `GET /server-pulse/api/alerts`. Application metrics and top events are available at `GET /server-pulse/api/application?range=1h` (or `6h`, `24h`, `7d`).
 
 All routes use the `web` and `auth` middleware and the `viewServerPulse` gate. By default the gate only allows access in the `local` environment. Define it in your `AppServiceProvider` to allow others:
 
@@ -206,6 +242,11 @@ Gate::define('viewServerPulse', fn (User $user): bool => $user->is_admin);
 | `SERVER_PULSE_ALERTS_ENABLED`      | `true`         | Threshold alerts                                           |
 | `SERVER_PULSE_ALERT_MAIL`          | none           | Comma-separated alert email recipients                     |
 | `SERVER_PULSE_ALERT_COOLDOWN`      | `60`           | Minutes between reminders; `0` disables reminders          |
+| `SERVER_PULSE_APM_ENABLED`         | `true`         | Application monitoring                                     |
+| `SERVER_PULSE_APM_SAMPLE_RATE`     | `1.0`          | Share of requests and jobs counted                         |
+| `SERVER_PULSE_SLOW_REQUEST_MS`     | `1000`         | Slow request threshold                                     |
+| `SERVER_PULSE_SLOW_QUERY_MS`       | `500`          | Slow query threshold                                       |
+| `SERVER_PULSE_QUEUE_CONNECTION`    | default        | Queue connection for backlog                               |
 
 Collectors are listed under `collectors` in `config/server-pulse.php`. Each one can be disabled there, and some take options: disk `paths` (default `['/']`), network `interfaces` / `ignore` (default ignores `lo`), and the services and queue worker patterns.
 

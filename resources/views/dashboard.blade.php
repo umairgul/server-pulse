@@ -138,6 +138,91 @@
             </article>
         </section>
 
+        <section class="sp-application" x-show="applicationEnabled" aria-label="Application">
+            <div class="sp-toolbar">
+                <h2>Application</h2>
+                <span class="sp-muted" x-show="!applicationHasData">No requests or jobs recorded yet in this range.</span>
+            </div>
+
+            <div class="sp-grid sp-cards">
+                <article class="sp-card">
+                    <h2>Requests / min</h2>
+                    <div class="sp-value" x-text="count(latestApplication?.requests)"></div>
+                    <div class="sp-sub" x-text="latestApplication?.slow_requests ? latestApplication.slow_requests + ' slow' : 'Last minute'"></div>
+                </article>
+                <article class="sp-card">
+                    <h2>Avg response</h2>
+                    <div class="sp-value" x-text="ms(latestApplication?.response_ms)"></div>
+                    <div class="sp-sub">Last minute</div>
+                </article>
+                <article class="sp-card">
+                    <h2>Error rate</h2>
+                    <div class="sp-value" x-text="percent(latestApplication?.error_rate)"></div>
+                    <div class="sp-sub" x-text="count(latestApplication?.errors) + ' server errors'"></div>
+                </article>
+                <article class="sp-card">
+                    <h2>Queries / min</h2>
+                    <div class="sp-value" x-text="count(latestApplication?.queries)"></div>
+                    <div class="sp-sub" x-text="count(latestApplication?.slow_queries) + ' slow'"></div>
+                </article>
+                <article class="sp-card">
+                    <h2>Jobs / min</h2>
+                    <div class="sp-value" x-text="count(latestApplication?.jobs_processed)"></div>
+                    <div class="sp-sub" x-text="count(latestApplication?.jobs_failed) + ' failed · avg ' + ms(latestApplication?.job_ms)"></div>
+                </article>
+                <article class="sp-card">
+                    <h2>Queue backlog</h2>
+                    <div class="sp-value" x-text="count(queueBacklog)"></div>
+                    <div class="sp-sub" x-text="count(latestApplication?.exceptions) + ' exceptions last minute'"></div>
+                </article>
+            </div>
+
+            <div class="sp-grid sp-charts" x-bind:class="rangeLoading && 'is-loading'">
+                <article class="sp-card">
+                    <h2>Requests per minute</h2>
+                    <div class="sp-chart"><canvas data-chart="requests" aria-label="Requests and server errors per minute" role="img"></canvas></div>
+                </article>
+                <article class="sp-card">
+                    <h2>Response time</h2>
+                    <div class="sp-chart"><canvas data-chart="response" aria-label="Average response time" role="img"></canvas></div>
+                </article>
+            </div>
+
+            <div class="sp-grid sp-tables">
+                <template x-for="table in [
+                    { type: 'slow_request', title: 'Slow requests', duration: true },
+                    { type: 'slow_query', title: 'Slow queries', duration: true },
+                    { type: 'exception', title: 'Exceptions', duration: false },
+                    { type: 'failed_job', title: 'Failed jobs', duration: false },
+                ]" x-bind:key="table.type">
+                    <article class="sp-card sp-wide">
+                        <h2 x-text="table.title"></h2>
+                        <p class="sp-muted" x-show="topEvents(table.type).length === 0">None in this range.</p>
+                        <div class="sp-scroll" x-show="topEvents(table.type).length > 0">
+                            <table class="sp-table sp-events">
+                                <thead><tr><th></th><th class="num">Count</th><th class="num" x-show="table.duration">Slowest</th><th class="num">Last seen</th></tr></thead>
+                                <tbody>
+                                    <template x-for="event in topEvents(table.type)" x-bind:key="event.label + event.location">
+                                        <tr>
+                                            <td>
+                                                <div class="sp-event-label" x-text="event.label"></div>
+                                                <div class="sp-muted sp-event-location" x-show="event.location" x-text="event.location"></div>
+                                            </td>
+                                            <td class="num" x-text="count(event.count)"></td>
+                                            <td class="num" x-show="table.duration" x-text="ms(event.max_ms)"></td>
+                                            <td class="num" x-text="since(event.last_seen) + ' ago'"></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </article>
+                </template>
+            </div>
+        </section>
+
+        <div class="sp-toolbar" x-show="applicationEnabled"><h2>Server details</h2></div>
+
         <section class="sp-grid sp-tables" aria-label="Details">
             <article class="sp-card" x-show="services.length">
                 <h2>Services</h2>

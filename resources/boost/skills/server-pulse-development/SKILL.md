@@ -2,8 +2,8 @@
 name: server-pulse-development
 description: >
   Install and configure Server Pulse in a Laravel application to collect Linux server
-  metrics (CPU, memory, disk, network, load, uptime, services), view the dashboard, and read
-  them via facade or JSON API.
+  metrics (CPU, memory, disk, network, load, uptime, services, queue backlog) and Laravel
+  application performance (requests, queries, jobs, exceptions), with a dashboard and alerts.
 license: MIT
 metadata:
   author: Umair Gul
@@ -72,6 +72,10 @@ Event::listen(fn (AlertTriggered $event) => Http::post($webhook, [
 ]));
 ```
 
+### 6. Application monitoring
+
+Requests, queries, queue jobs, and reported exceptions are recorded automatically through Laravel events; there is no middleware to add. Results appear in the dashboard's Application section and in `server_pulse_snapshots` and `server_pulse_events`. Tune with `SERVER_PULSE_SLOW_REQUEST_MS`, `SERVER_PULSE_SLOW_QUERY_MS`, `SERVER_PULSE_APM_SAMPLE_RATE`, and `server-pulse.application.ignore_paths`, or turn it off with `SERVER_PULSE_APM_ENABLED=false`.
+
 ## Configuration Keys
 
 - `SERVER_PULSE_ENABLED`: master switch for the command and routes
@@ -81,7 +85,9 @@ Event::listen(fn (AlertTriggered $event) => Http::post($webhook, [
 - `SERVER_PULSE_PATH`, `server-pulse.dashboard.middleware`: route prefix and middleware
 - `SERVER_PULSE_REFRESH_INTERVAL`, `SERVER_PULSE_HISTORY_POINTS`: dashboard poll interval and chart history length
 - `SERVER_PULSE_DATABASE_ENABLED`, `SERVER_PULSE_DB_CONNECTION`, `SERVER_PULSE_RETENTION_DAYS`: per-minute history in `server_pulse_snapshots`
-- `SERVER_PULSE_ALERTS_ENABLED`, `SERVER_PULSE_ALERT_MAIL`, `SERVER_PULSE_ALERT_COOLDOWN`: alerting
+- `SERVER_PULSE_ALERTS_ENABLED`, `SERVER_PULSE_ALERT_MAIL`, `SERVER_PULSE_ALERT_COOLDOWN`: alerting (thresholds include `error_rate`)
+- `SERVER_PULSE_APM_ENABLED`, `SERVER_PULSE_APM_SAMPLE_RATE`, `SERVER_PULSE_SLOW_REQUEST_MS`, `SERVER_PULSE_SLOW_QUERY_MS`: application monitoring
+- `QueueCollector` `connection` / `queues`: which queues report backlog
 - `server-pulse.collectors`: enable or disable collectors, set disk `paths`, network `interfaces` / `ignore`, and `ServicesCollector` `services` / `queue_workers` patterns
 
 ## Examples
@@ -98,4 +104,6 @@ Event::listen(fn (AlertTriggered $event) => Http::post($webhook, [
 - treating `services[].running` as a health check; it only means a matching process exists
 - setting alert thresholds expecting instant alerts; they evaluate one-minute averages
 - expecting alert emails without a queue worker when the queue driver is not `sync`
+- registering a middleware for request timing; Server Pulse already listens for `RequestHandled`
+- using the file or database cache store for live metrics on busy apps; every request increments counters, so use Redis
 - sharing one cache store between servers without setting distinct `SERVER_PULSE_SERVER_ID` values

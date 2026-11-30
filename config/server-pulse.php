@@ -109,6 +109,12 @@ return [
             'queue_workers' => ['artisan queue:work', 'artisan horizon'],
         ],
 
+        Collectors\QueueCollector::class => [
+            'enabled' => env('SERVER_PULSE_QUEUE_ENABLED', true),
+            'connection' => env('SERVER_PULSE_QUEUE_CONNECTION'),
+            'queues' => ['default'],
+        ],
+
     ],
 
     /*
@@ -172,13 +178,50 @@ return [
             'memory' => ['warning' => 80, 'critical' => 95],
             'disk' => ['warning' => 80, 'critical' => 95],
             'load' => ['warning' => null, 'critical' => null],
+            'error_rate' => ['warning' => 5, 'critical' => 15],
         ],
+
+        // The HTTP error rate (5xx responses) is only checked for minutes with at least this many requests.
+        'error_rate_min_requests' => 20,
 
         'cooldown' => (int) env('SERVER_PULSE_ALERT_COOLDOWN', 60),
 
         'notify' => [
             'mail' => env('SERVER_PULSE_ALERT_MAIL'),
         ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Application Monitoring
+    |--------------------------------------------------------------------------
+    |
+    | Records request throughput, response times and 5xx errors, query counts
+    | and slow queries, queue job results, and reported exceptions. Metrics
+    | are buffered in memory and written after the response is sent. Routes
+    | are recorded by URI pattern and SQL without bindings. Lower the sample
+    | rate on busy applications; slow queries, exceptions and failed jobs
+    | are always recorded. Requires database history for the dashboard.
+    |
+    */
+
+    'application' => [
+        'enabled' => env('SERVER_PULSE_APM_ENABLED', true),
+        'sample_rate' => (float) env('SERVER_PULSE_APM_SAMPLE_RATE', 1.0),
+
+        'requests' => true,
+        'queries' => true,
+        'jobs' => true,
+        'exceptions' => true,
+
+        'slow_request_ms' => (int) env('SERVER_PULSE_SLOW_REQUEST_MS', 1000),
+        'slow_query_ms' => (int) env('SERVER_PULSE_SLOW_QUERY_MS', 500),
+
+        // Store exception messages. QueryException messages never include bindings.
+        'exception_messages' => true,
+
+        // Request paths that are not recorded. The dashboard path is always ignored.
+        'ignore_paths' => ['up', 'telescope*', 'horizon*', '_debugbar*', 'livewire/livewire*'],
     ],
 
     /*

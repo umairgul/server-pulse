@@ -18,6 +18,10 @@
 - Queued `AlertNotification` mail notifications, plus `AlertTriggered` and `AlertResolved` events.
 - `GET /server-pulse/api/alerts` and a dashboard alerts panel.
 - `server-pulse-migrations` publish tag.
+- Application monitoring: request throughput, 5xx errors, response time, slow requests by route pattern, query counts and slow queries (without bindings), queue job results and durations, and reported exceptions. Buffered per request and written after the response.
+- `server_pulse_events` table and `GET /server-pulse/api/application` with per-minute series and the most frequent slow requests, slow queries, exceptions, and failed jobs.
+- `QueueCollector` for queue backlog, and an `error_rate` alert threshold.
+- Dashboard Application section with request and response time charts.
 
 ### Removed
 

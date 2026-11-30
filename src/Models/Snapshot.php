@@ -23,6 +23,17 @@ use Illuminate\Support\Facades\Config;
  * @property float|null $network_rx
  * @property float|null $network_tx
  * @property float|null $load
+ * @property int|null $queue
+ * @property int|null $requests
+ * @property int|null $request_errors
+ * @property int|null $slow_requests
+ * @property float|null $response_ms
+ * @property int|null $queries
+ * @property int|null $slow_queries
+ * @property int|null $jobs_processed
+ * @property int|null $jobs_failed
+ * @property float|null $job_ms
+ * @property int|null $exceptions
  */
 class Snapshot extends Model
 {
@@ -55,6 +66,41 @@ class Snapshot extends Model
             'network_rx' => 'float',
             'network_tx' => 'float',
             'load' => 'float',
+            'queue' => 'integer',
+            'requests' => 'integer',
+            'request_errors' => 'integer',
+            'slow_requests' => 'integer',
+            'response_ms' => 'float',
+            'queries' => 'integer',
+            'slow_queries' => 'integer',
+            'jobs_processed' => 'integer',
+            'jobs_failed' => 'integer',
+            'job_ms' => 'float',
+            'exceptions' => 'integer',
+        ];
+    }
+
+    /**
+     * Application metrics for the minute, for the dashboard's application charts.
+     *
+     * @return array{t: int, requests: int|null, errors: int|null, error_rate: float|null, response_ms: float|null, slow_requests: int|null, queries: int|null, slow_queries: int|null, jobs_processed: int|null, jobs_failed: int|null, job_ms: float|null, exceptions: int|null, queue: int|null}
+     */
+    public function toApplicationPoint(): array
+    {
+        return [
+            't' => $this->collected_at->getTimestampMs(),
+            'requests' => $this->requests,
+            'errors' => $this->request_errors,
+            'error_rate' => $this->requests ? round(($this->request_errors ?? 0) / $this->requests * 100, 2) : null,
+            'response_ms' => $this->response_ms,
+            'slow_requests' => $this->slow_requests,
+            'queries' => $this->queries,
+            'slow_queries' => $this->slow_queries,
+            'jobs_processed' => $this->jobs_processed,
+            'jobs_failed' => $this->jobs_failed,
+            'job_ms' => $this->job_ms,
+            'exceptions' => $this->exceptions,
+            'queue' => $this->queue,
         ];
     }
 

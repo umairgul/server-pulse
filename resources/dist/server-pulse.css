@@ -114,6 +114,13 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .sp-ranges button[aria-pressed="true"] { background: var(--sp-track); color: var(--sp-text); }
 .sp-ranges button:focus-visible { outline: 2px solid var(--sp-series-1); outline-offset: 1px; }
 .sp-charts.is-loading { opacity: 0.55; transition: opacity 0.2s; }
+.sp-application { margin: 8px 0 16px; }
+.sp-application > .sp-grid { margin-bottom: 16px; }
+.sp-card p { margin: 0; }
+.sp-table.sp-events td { vertical-align: top; }
+.sp-table.sp-events td:first-child { white-space: normal; width: 100%; min-width: 220px; }
+.sp-event-label { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; word-break: break-word; }
+.sp-event-location { margin-top: 2px; font-size: 12px; }
 
 .sp-alerts { margin-bottom: 16px; }
 .sp-alert { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--sp-border); }

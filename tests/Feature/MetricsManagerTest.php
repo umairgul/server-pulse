@@ -20,7 +20,7 @@ it('collects every enabled collector into a stored snapshot', function () {
         ->toBeInstanceOf(ServerSnapshot::class)
         ->serverId->toBe('test-server')
         ->errors->toBe([])
-        ->and(array_keys($snapshot->metrics))->toBe(['cpu', 'memory', 'disk', 'network', 'load', 'uptime', 'services'])
+        ->and(array_keys($snapshot->metrics))->toBe(['cpu', 'memory', 'disk', 'network', 'load', 'uptime', 'services', 'queue'])
         ->and(ServerPulse::latest()?->toArray())->toBe($snapshot->toArray());
 });
 

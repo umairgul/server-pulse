@@ -33,10 +33,19 @@ document.addEventListener('alpine:init', () => {
 
     const axisPercent = (value) => `${value}%`;
 
+    const msFormat = (value) => {
+        if (value === null || value === undefined) return '—';
+        return value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${Math.round(value)} ms`;
+    };
+
+    const countFormat = (value) => (value === null || value === undefined ? '—' : Number(value).toLocaleString([], { maximumFractionDigits: 1 }));
+
     window.Alpine.data('serverPulse', (options) => {
         // Kept outside Alpine's reactive state: Chart.js instances must not be proxied,
         // and the history buffer is only read when redrawing charts.
         let history = [];
+        let applicationSeries = [];
+        let applicationFetchedAt = 0;
         const charts = {};
 
         const chartDefinitions = {
@@ -44,11 +53,15 @@ document.addEventListener('alpine:init', () => {
             memory: { series: [['memory', 'Memory', 2]], format: percentFormat, axis: axisPercent, percent: true },
             disk: { series: [['disk', 'Disk', 3]], format: percentFormat, axis: axisPercent, percent: true },
             network: { series: [['rx', 'Download', 1], ['tx', 'Upload', 4]], format: rateFormat, axis: rateFormat, percent: false },
+            requests: { series: [['requests', 'Requests', 1], ['errors', '5xx errors', 4]], format: countFormat, axis: countFormat, percent: false, application: true },
+            response: { series: [['response_ms', 'Avg response', 2]], format: msFormat, axis: msFormat, percent: false, application: true },
         };
 
         return {
             snapshot: null,
             alerts: { active: [], recent: [] },
+            application: null,
+            applicationEnabled: Boolean(options.applicationUrl),
             range: options.ranges[0],
             ranges: options.ranges,
             rangeLoading: false,
@@ -80,7 +93,45 @@ document.addEventListener('alpine:init', () => {
                 }
 
                 this.refreshAlerts();
+                this.refreshApplication();
             },
+
+            async refreshApplication(force = false) {
+                // Application metrics are stored once per minute; there is no point polling faster.
+                if (!options.applicationUrl || (!force && Date.now() - applicationFetchedAt < 60000)) return;
+                applicationFetchedAt = Date.now();
+
+                try {
+                    const url = new URL(options.applicationUrl, window.location.href);
+                    url.searchParams.set('range', this.range);
+                    this.application = (await this.request(url)).data;
+                    applicationSeries = this.application?.series ?? [];
+                    this.updateCharts();
+                } catch {
+                    // Shown as an empty section; the metrics error banner covers auth failures.
+                }
+            },
+
+            get latestApplication() {
+                // Read reactive state only, so Alpine re-evaluates this once data arrives.
+                const series = this.application?.series ?? [];
+                return series.length > 0 ? series[series.length - 1] : null;
+            },
+
+            get applicationHasData() {
+                return (this.application?.series?.length ?? 0) > 0;
+            },
+
+            topEvents(type) {
+                return this.application?.top?.[type] ?? [];
+            },
+
+            get queueBacklog() {
+                return this.metric('queue')?.total ?? null;
+            },
+
+            ms: msFormat,
+            count: countFormat,
 
             async refreshHistory(force = false) {
                 const url = new URL(options.historyUrl, window.location.href);
@@ -106,7 +157,7 @@ document.addEventListener('alpine:init', () => {
                 this.range = range;
                 this.rangeLoading = true;
                 try {
-                    await this.refreshHistory(true);
+                    await Promise.all([this.refreshHistory(true), this.refreshApplication(true)]);
                     this.error = null;
                 } catch (error) {
                     this.error = error.message;
@@ -124,7 +175,7 @@ document.addEventListener('alpine:init', () => {
             },
 
             alertLabel(alert) {
-                const names = { cpu: 'CPU usage', memory: 'Memory usage', disk: 'Disk usage', load: 'Load average' };
+                const names = { cpu: 'CPU usage', memory: 'Memory usage', disk: 'Disk usage', load: 'Load average', error_rate: 'HTTP error rate' };
                 const format = (value) => (alert.metric === 'load' ? Number(value).toFixed(2) : percentFormat(value));
                 return `${names[alert.metric] ?? alert.metric} ${format(alert.actual_value)} (threshold ${format(alert.threshold)})`;
             },
@@ -318,10 +369,13 @@ document.addEventListener('alpine:init', () => {
                 const withDate = this.range === '7d';
                 const labels = history.map((point) => timeLabel(point.t, withDate));
 
-                for (const chart of Object.values(charts)) {
-                    chart.data.labels = labels;
+                const applicationLabels = applicationSeries.map((point) => timeLabel(point.t, withDate));
+
+                for (const [name, chart] of Object.entries(charts)) {
+                    const source = chartDefinitions[name].application ? applicationSeries : history;
+                    chart.data.labels = chartDefinitions[name].application ? applicationLabels : labels;
                     for (const dataset of chart.data.datasets) {
-                        dataset.data = history.map((point) => point[dataset.key] ?? null);
+                        dataset.data = source.map((point) => point[dataset.key] ?? null);
                     }
                     chart.update('none');
                 }

@@ -6,6 +6,7 @@ namespace ServerPulse\ServerPulse\Console\Commands;
 
 use Illuminate\Config\Repository;
 use Illuminate\Console\Command;
+use ServerPulse\ServerPulse\Services\ApplicationRecorder;
 use ServerPulse\ServerPulse\Services\MetricsManager;
 
 class CollectMetricsCommand extends Command
@@ -24,8 +25,11 @@ class CollectMetricsCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(MetricsManager $metrics, Repository $config): int
+    public function handle(MetricsManager $metrics, Repository $config, ApplicationRecorder $recorder): int
     {
+        // The collector's own cache and database work is not application traffic.
+        $recorder->pause();
+
         if (! $config->boolean('server-pulse.enabled')) {
             $this->components->warn('Server Pulse is disabled.');
 

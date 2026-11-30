@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-arch()->preset()->php();
+// debug_backtrace() locates the application code behind a slow query, only on that slow path.
+arch()->preset()->php()->ignoring('debug_backtrace');
 
 arch()->preset()->security();
 

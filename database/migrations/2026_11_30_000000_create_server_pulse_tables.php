@@ -31,6 +31,17 @@ return new class extends Migration
             $table->double('network_rx')->nullable();
             $table->double('network_tx')->nullable();
             $table->decimal('load', 8, 2)->nullable();
+            $table->unsignedInteger('queue')->nullable();
+            $table->unsignedInteger('requests')->nullable();
+            $table->unsignedInteger('request_errors')->nullable();
+            $table->unsignedInteger('slow_requests')->nullable();
+            $table->decimal('response_ms', 10, 2)->nullable();
+            $table->unsignedInteger('queries')->nullable();
+            $table->unsignedInteger('slow_queries')->nullable();
+            $table->unsignedInteger('jobs_processed')->nullable();
+            $table->unsignedInteger('jobs_failed')->nullable();
+            $table->decimal('job_ms', 12, 2)->nullable();
+            $table->unsignedInteger('exceptions')->nullable();
 
             $table->unique(['server_id', 'collected_at']);
             $table->index('collected_at');
@@ -50,10 +61,25 @@ return new class extends Migration
             $table->index(['server_id', 'metric', 'resolved_at']);
             $table->index('triggered_at');
         });
+
+        Schema::create('server_pulse_events', function (Blueprint $table) {
+            $table->id();
+            $table->string('server_id');
+            $table->string('type');
+            $table->string('key', 64);
+            $table->text('label');
+            $table->string('location')->nullable();
+            $table->decimal('duration_ms', 12, 2)->nullable();
+            $table->timestamp('occurred_at');
+
+            $table->index(['server_id', 'type', 'occurred_at']);
+            $table->index('occurred_at');
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('server_pulse_events');
         Schema::dropIfExists('server_pulse_alerts');
         Schema::dropIfExists('server_pulse_snapshots');
     }

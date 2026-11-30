@@ -88,6 +88,7 @@ class AlertNotification extends Notification implements ShouldQueue
             'memory' => 'Memory usage',
             'disk' => 'Disk usage',
             'load' => 'Load average',
+            'error_rate' => 'HTTP error rate',
             default => ucfirst($metric),
         };
     }

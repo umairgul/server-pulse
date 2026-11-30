@@ -57,6 +57,33 @@ class MetricsController
     }
 
     /**
+     * Per-minute application metrics and the most frequent slow requests, slow queries,
+     * exceptions, and failed jobs for the range.
+     */
+    public function application(Request $request, MetricsManager $metrics, Repository $config): JsonResponse
+    {
+        $ranges = ['1h' => 3600, ...self::STORED_RANGES];
+        $range = $request->string('range', '1h')->toString();
+
+        if (! isset($ranges[$range])) {
+            return new JsonResponse(['message' => 'The range must be one of: '.implode(', ', array_keys($ranges)).'.'], 422);
+        }
+
+        if (! $config->boolean('server-pulse.database.enabled') || ! $config->boolean('server-pulse.application.enabled')) {
+            return new JsonResponse(['data' => null]);
+        }
+
+        try {
+            return new JsonResponse(['data' => [
+                'series' => $metrics->applicationHistory($ranges[$range]),
+                'top' => $metrics->topEvents($ranges[$range]),
+            ]]);
+        } catch (QueryException) {
+            return new JsonResponse(['message' => 'Application metrics are unavailable. Have the Server Pulse migrations been run?'], 503);
+        }
+    }
+
+    /**
      * Open alerts and the most recently resolved ones for this server.
      */
     public function alerts(Repository $config): JsonResponse

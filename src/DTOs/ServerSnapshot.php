@@ -47,9 +47,9 @@ final readonly class ServerSnapshot implements Arrayable, JsonSerializable
 
     /**
      * The compact values charted over time. "t" is the collection time in Unix milliseconds,
-     * "disk" is the fullest partition, and "rx" / "tx" are bytes per second.
+     * "disk" is the fullest partition, "rx" / "tx" are bytes per second, and "queue" is the backlog.
      *
-     * @return array{t: int, cpu: float|null, memory: float|null, disk: float|null, rx: float|null, tx: float|null, load: float|null}
+     * @return array{t: int, cpu: float|null, memory: float|null, disk: float|null, rx: float|null, tx: float|null, load: float|null, queue: float|null}
      */
     public function toHistoryPoint(): array
     {
@@ -66,6 +66,7 @@ final readonly class ServerSnapshot implements Arrayable, JsonSerializable
             'rx' => self::number($this->metrics['network']['rx_bytes_per_second'] ?? null),
             'tx' => self::number($this->metrics['network']['tx_bytes_per_second'] ?? null),
             'load' => self::number($this->metrics['load']['1m'] ?? null),
+            'queue' => self::number($this->metrics['queue']['total'] ?? null),
         ];
     }
 

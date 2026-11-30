@@ -24,6 +24,7 @@ it('summarizes a snapshot into a chart point', function () {
         'rx' => 1024.0,
         'tx' => null,
         'load' => 0.75,
+        'queue' => null,
     ]);
 });
 
