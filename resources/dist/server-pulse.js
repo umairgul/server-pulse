@@ -26,7 +26,10 @@ document.addEventListener('alpine:init', () => {
         return `${minutes}m ${Math.floor(seconds % 60)}s`;
     };
 
-    const timeLabel = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const timeLabel = (ms, withDate) =>
+        withDate
+            ? new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+            : new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
     const axisPercent = (value) => `${value}%`;
 
@@ -45,6 +48,11 @@ document.addEventListener('alpine:init', () => {
 
         return {
             snapshot: null,
+            alerts: { active: [], recent: [] },
+            range: options.ranges[0],
+            ranges: options.ranges,
+            rangeLoading: false,
+            rangeFetchedAt: 0,
             loading: true,
             error: null,
             now: Date.now(),
@@ -62,19 +70,70 @@ document.addEventListener('alpine:init', () => {
             async refresh() {
                 try {
                     const latest = await this.request(options.metricsUrl);
-                    const url = new URL(options.historyUrl, window.location.href);
-                    if (history.length > 0) url.searchParams.set('since', history[history.length - 1].t);
-                    const points = await this.request(url);
-
                     this.snapshot = latest.data;
                     this.error = null;
-                    history = history.concat(points.data).slice(-2000);
-                    this.updateCharts();
+                    await this.refreshHistory();
                 } catch (error) {
                     this.error = error.message;
                 } finally {
                     this.loading = false;
                 }
+
+                this.refreshAlerts();
+            },
+
+            async refreshHistory(force = false) {
+                const url = new URL(options.historyUrl, window.location.href);
+                url.searchParams.set('range', this.range);
+
+                if (this.range === '1h') {
+                    if (history.length > 0 && !force) url.searchParams.set('since', history[history.length - 1].t);
+                    const points = await this.request(url);
+                    history = (force ? [] : history).concat(points.data).slice(-2000);
+                } else {
+                    // Stored ranges change once per aggregation period; refetch at most every minute.
+                    if (!force && Date.now() - this.rangeFetchedAt < 60000) return;
+                    const points = await this.request(url);
+                    history = points.data;
+                    this.rangeFetchedAt = Date.now();
+                }
+
+                this.updateCharts();
+            },
+
+            async selectRange(range) {
+                if (range === this.range) return;
+                this.range = range;
+                this.rangeLoading = true;
+                try {
+                    await this.refreshHistory(true);
+                    this.error = null;
+                } catch (error) {
+                    this.error = error.message;
+                } finally {
+                    this.rangeLoading = false;
+                }
+            },
+
+            async refreshAlerts() {
+                try {
+                    this.alerts = (await this.request(options.alertsUrl)).data;
+                } catch {
+                    // Alerts are optional; the metrics error banner already covers auth failures.
+                }
+            },
+
+            alertLabel(alert) {
+                const names = { cpu: 'CPU usage', memory: 'Memory usage', disk: 'Disk usage', load: 'Load average' };
+                const format = (value) => (alert.metric === 'load' ? Number(value).toFixed(2) : percentFormat(value));
+                return `${names[alert.metric] ?? alert.metric} ${format(alert.actual_value)} (threshold ${format(alert.threshold)})`;
+            },
+
+            since(iso) {
+                const seconds = Math.max(0, Math.round((this.now - Date.parse(iso)) / 1000));
+                if (seconds < 60) return `${seconds}s`;
+                if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+                return durationFormat(seconds);
             },
 
             async request(url) {
@@ -256,7 +315,8 @@ document.addEventListener('alpine:init', () => {
             },
 
             updateCharts() {
-                const labels = history.map((point) => timeLabel(point.t));
+                const withDate = this.range === '7d';
+                const labels = history.map((point) => timeLabel(point.t, withDate));
 
                 for (const chart of Object.values(charts)) {
                     chart.data.labels = labels;

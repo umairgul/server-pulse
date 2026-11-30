@@ -20,11 +20,15 @@ You can install the package via Composer:
 composer require umairgul/server-pulse
 ```
 
-Publish the configuration file:
+Publish the configuration file and the migrations, then migrate:
 
 ```bash
 php artisan vendor:publish --tag="server-pulse-config"
+php artisan vendor:publish --tag="server-pulse-migrations"
+php artisan migrate
 ```
+
+The migrations create `server_pulse_snapshots` (per-minute history) and `server_pulse_alerts`. If you don't want database history or alerts, set `SERVER_PULSE_DATABASE_ENABLED=false` and skip the migrations.
 
 ## Requirements
 
@@ -92,6 +96,54 @@ To customize the markup, publish the views:
 php artisan vendor:publish --tag="server-pulse-views"
 ```
 
+### Database history
+
+Live metrics stay in the cache. Every collection that starts a new minute averages the previous minute's points into one `server_pulse_snapshots` row (`cpu`, `cpu_max`, `memory`, `disk`, `network_rx`, `network_tx`, `load`, `samples`). That's 1,440 rows per server per day instead of 17,280, and rows older than `SERVER_PULSE_RETENTION_DAYS` are deleted automatically. The dashboard's **6h**, **24h**, and **7d** ranges read from this table.
+
+A database failure, such as missing migrations, is reported to your exception handler and never stops the live metrics from updating.
+
+```php
+use ServerPulse\ServerPulse\Models\Snapshot;
+
+Snapshot::query()->where('server_id', 'web-1')->where('collected_at', '>=', now()->subDay())->avg('cpu');
+```
+
+### Alerts
+
+Each aggregated minute is compared with the thresholds in `config/server-pulse.php`:
+
+| Metric   | Warning | Critical | Compared value             |
+|----------|---------|----------|----------------------------|
+| `cpu`    | 80%     | 95%      | Average CPU for the minute |
+| `memory` | 80%     | 95%      | Average memory usage       |
+| `disk`   | 80%     | 95%      | Fullest monitored partition |
+| `load`   | off     | off      | Average 1-minute load (size it to your core count) |
+
+These defaults are examples, not universal rules. Set a level to `null` to disable it. Because thresholds are checked against minute averages, a five-second spike does not trigger an alert.
+
+An alert stays open while the metric is above its warning threshold. It escalates from warning to critical in place, and resolves when the metric recovers. To receive email, set the recipients (comma-separated):
+
+```dotenv
+SERVER_PULSE_ALERT_MAIL=ops@example.com,oncall@example.com
+```
+
+Notifications are queued, so they are sent by your queue worker (or immediately with the `sync` driver). They're sent when an alert triggers, escalates, or resolves, and as a reminder every `SERVER_PULSE_ALERT_COOLDOWN` minutes (60 by default) while it stays open. The cooldown also stops a metric hovering around its threshold from sending a new email every minute.
+
+For Slack, Discord, Telegram, or webhooks, listen for the events:
+
+```php
+use Illuminate\Support\Facades\Event;
+use ServerPulse\ServerPulse\Events\AlertResolved;
+use ServerPulse\ServerPulse\Events\AlertTriggered;
+
+Event::listen(function (AlertTriggered $event) {
+    // $event->alert->metric, ->severity, ->actual_value, ->threshold, ->server_id
+    // $event->escalated is true when a warning became critical
+});
+```
+
+Open alerts are listed at the top of the dashboard.
+
 ### Service status
 
 The `services` collector checks whether processes for Nginx, PHP-FPM, MySQL/MariaDB, Redis, and Supervisor are running, and counts queue worker processes (`artisan queue:work` and Horizon). It reports that a process exists, not that the service is answering requests. Adjust the process names in `config/server-pulse.php`:
@@ -124,6 +176,8 @@ Chart history is available at `GET /server-pulse/api/history` (route name `serve
 { "data": [ { "t": 1764496800000, "cpu": 12.5, "memory": 41.2, "disk": 71.3, "rx": 1384120.5, "tx": 312400.25, "load": 0.52 } ] }
 ```
 
+Stored history is available with `?range=6h`, `24h`, or `7d` (downsampled to at most 720 points). Open alerts and those resolved in the last day are available at `GET /server-pulse/api/alerts`.
+
 All routes use the `web` and `auth` middleware and the `viewServerPulse` gate. By default the gate only allows access in the `local` environment. Define it in your `AppServiceProvider` to allow others:
 
 ```php
@@ -145,6 +199,13 @@ Gate::define('viewServerPulse', fn (User $user): bool => $user->is_admin);
 | `SERVER_PULSE_PATH`                | `server-pulse` | Route prefix                                               |
 | `SERVER_PULSE_REFRESH_INTERVAL`    | `5`            | Seconds between dashboard polls                            |
 | `SERVER_PULSE_HISTORY_POINTS`      | `720`          | Number of collections kept for the charts                  |
+| `SERVER_PULSE_DATABASE_ENABLED`    | `true`         | Per-minute database history (required for alerts)          |
+| `SERVER_PULSE_DB_CONNECTION`       | default        | Database connection for history and alerts                 |
+| `SERVER_PULSE_AGGREGATE_SECONDS`   | `60`           | Length of each stored period                               |
+| `SERVER_PULSE_RETENTION_DAYS`      | `14`           | Days of history to keep; `0` keeps everything              |
+| `SERVER_PULSE_ALERTS_ENABLED`      | `true`         | Threshold alerts                                           |
+| `SERVER_PULSE_ALERT_MAIL`          | none           | Comma-separated alert email recipients                     |
+| `SERVER_PULSE_ALERT_COOLDOWN`      | `60`           | Minutes between reminders; `0` disables reminders          |
 
 Collectors are listed under `collectors` in `config/server-pulse.php`. Each one can be disabled there, and some take options: disk `paths` (default `['/']`), network `interfaces` / `ignore` (default ignores `lo`), and the services and queue worker patterns.
 

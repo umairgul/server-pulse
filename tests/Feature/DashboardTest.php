@@ -36,6 +36,8 @@ it('renders the dashboard with inlined assets and polling options', function () 
         ->assertViewHas('options', [
             'metricsUrl' => 'http://localhost/server-pulse/api/metrics',
             'historyUrl' => 'http://localhost/server-pulse/api/history',
+            'alertsUrl' => 'http://localhost/server-pulse/api/alerts',
+            'ranges' => ['1h', '6h', '24h', '7d'],
             'refreshInterval' => 10,
             'collectionInterval' => 5,
         ]);
@@ -47,4 +49,13 @@ it('publishes the views', function () {
     expect($paths)->toHaveCount(1)
         ->and(array_values($paths)[0])->toBe(resource_path('views/vendor/server-pulse'))
         ->and(array_key_first($paths).'/dashboard.blade.php')->toBeFile();
+});
+
+it('only offers the live range without database history', function () {
+    Gate::define('viewServerPulse', fn (): bool => true);
+    config()->set('server-pulse.database.enabled', false);
+
+    $this->actingAs(new GenericUser(['id' => 1]))
+        ->get('/server-pulse')
+        ->assertViewHas('options', fn (array $options): bool => $options['ranges'] === ['1h']);
 });

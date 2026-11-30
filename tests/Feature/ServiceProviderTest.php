@@ -47,3 +47,10 @@ it('registers routes under a custom path', function () {
 
     expect(route('server-pulse.metrics', absolute: false))->toBe('/admin/pulse/api/metrics');
 });
+
+it('publishes the migrations', function () {
+    $paths = ServiceProvider::pathsToPublish(ServerPulseServiceProvider::class, 'server-pulse-migrations');
+
+    expect(array_values($paths))->toBe([database_path('migrations')])
+        ->and(array_key_first($paths))->toBeDirectory();
+});

@@ -23,6 +23,10 @@ class DashboardController
             'options' => [
                 'metricsUrl' => route('server-pulse.metrics'),
                 'historyUrl' => route('server-pulse.history'),
+                'alertsUrl' => route('server-pulse.alerts'),
+                'ranges' => $config->boolean('server-pulse.database.enabled')
+                    ? ['1h', ...array_keys(MetricsController::STORED_RANGES)]
+                    : ['1h'],
                 'refreshInterval' => max(1, $config->integer('server-pulse.dashboard.refresh_interval', 5)),
                 'collectionInterval' => max(1, $config->integer('server-pulse.collection_interval', 5)),
             ],

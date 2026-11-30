@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace ServerPulse\ServerPulse\Tests;
 
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Orchestra\Testbench\TestCase as Orchestra;
 use ServerPulse\ServerPulse\ServerPulseServiceProvider;
 
 abstract class TestCase extends Orchestra
 {
+    use LazilyRefreshDatabase;
+
     protected ?string $procPath = null;
 
     protected function getPackageProviders($app): array
@@ -32,6 +35,11 @@ abstract class TestCase extends Orchestra
         $app['config']->set('cache.default', 'array');
         $app['config']->set('server-pulse.server_id', 'test-server');
         $app['config']->set($this->bootConfig);
+    }
+
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
     }
 
     /**

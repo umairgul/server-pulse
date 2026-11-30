@@ -53,6 +53,10 @@ class ServerPulseServiceProvider extends ServiceProvider
             __DIR__.'/../resources/views' => resource_path('views/vendor/server-pulse'),
         ], ['server-pulse', 'server-pulse-views']);
 
+        $this->publishesMigrations([
+            __DIR__.'/../database/migrations' => database_path('migrations'),
+        ], ['server-pulse', 'server-pulse-migrations']);
+
         $this->commands([
             CollectMetricsCommand::class,
         ]);

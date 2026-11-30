@@ -47,6 +47,24 @@
     </section>
 
     <main x-show="snapshot">
+        <section class="sp-card sp-alerts" x-show="alerts.active.length || alerts.recent.length" aria-label="Alerts">
+            <h2>Alerts</h2>
+            <template x-for="alert in alerts.active" x-bind:key="'active-' + alert.id">
+                <div class="sp-alert">
+                    <span class="sp-badge" x-bind:class="'is-' + alert.severity" x-text="alert.severity"></span>
+                    <span class="sp-alert-text" x-text="alertLabel(alert)"></span>
+                    <span class="sp-alert-time" x-text="'for ' + since(alert.triggered_at)"></span>
+                </div>
+            </template>
+            <template x-for="alert in alerts.recent" x-bind:key="'recent-' + alert.id">
+                <div class="sp-alert">
+                    <span class="sp-badge is-resolved">Resolved</span>
+                    <span class="sp-alert-text sp-muted" x-text="alertLabel(alert)"></span>
+                    <span class="sp-alert-time" x-text="since(alert.resolved_at) + ' ago'"></span>
+                </div>
+            </template>
+        </section>
+
         <section class="sp-grid sp-cards" aria-label="Overview">
             <article class="sp-card">
                 <h2>CPU</h2>
@@ -92,7 +110,16 @@
             </article>
         </section>
 
-        <section class="sp-grid sp-charts" aria-label="Performance charts">
+        <div class="sp-toolbar">
+            <h2>History</h2>
+            <div class="sp-ranges" role="group" aria-label="Chart range" x-show="ranges.length > 1">
+                <template x-for="option in ranges" x-bind:key="option">
+                    <button type="button" x-text="option" x-bind:aria-pressed="range === option" x-on:click="selectRange(option)"></button>
+                </template>
+            </div>
+        </div>
+
+        <section class="sp-grid sp-charts" x-bind:class="rangeLoading && 'is-loading'" aria-label="Performance charts">
             <article class="sp-card">
                 <h2>CPU utilization</h2>
                 <div class="sp-chart"><canvas data-chart="cpu" aria-label="CPU utilization over time" role="img"></canvas></div>

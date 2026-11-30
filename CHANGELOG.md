@@ -13,6 +13,11 @@
 - `services` collector for Nginx, PHP-FPM, MySQL/MariaDB, Redis, Supervisor, and queue worker processes.
 - Rolling chart history in the cache and `GET /server-pulse/api/history?since=` endpoint.
 - `server-pulse-views` publish tag, plus `refresh_interval` and `history_points` options.
+- Per-minute database history in `server_pulse_snapshots` with automatic retention pruning, plus `6h` / `24h` / `7d` dashboard ranges.
+- Threshold alerts stored in `server_pulse_alerts`, with escalation, auto-resolve, reminder cooldown, and flap protection.
+- Queued `AlertNotification` mail notifications, plus `AlertTriggered` and `AlertResolved` events.
+- `GET /server-pulse/api/alerts` and a dashboard alerts panel.
+- `server-pulse-migrations` publish tag.
 
 ### Removed
 

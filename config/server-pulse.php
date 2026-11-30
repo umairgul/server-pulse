@@ -131,6 +131,58 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Database History
+    |--------------------------------------------------------------------------
+    |
+    | Live points are averaged into one row per "aggregate_seconds" and kept
+    | for "retention_days" (0 keeps them forever). Alerts are stored here too.
+    | Publish and run the migrations before enabling this.
+    |
+    */
+
+    'database' => [
+        'enabled' => env('SERVER_PULSE_DATABASE_ENABLED', true),
+        'connection' => env('SERVER_PULSE_DB_CONNECTION'),
+        'aggregate_seconds' => (int) env('SERVER_PULSE_AGGREGATE_SECONDS', 60),
+        'retention_days' => (int) env('SERVER_PULSE_RETENTION_DAYS', 14),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Alerts
+    |--------------------------------------------------------------------------
+    |
+    | Thresholds are compared with each aggregated period, so a short spike
+    | does not trigger an alert. CPU, memory and disk are percentages; load
+    | is the raw 1-minute load average, so size it to your core count. Set
+    | a level to null to disable it.
+    |
+    | Notifications go to the on-demand routes in "notify" (a comma-separated
+    | string becomes a list). While an alert stays open, a reminder is sent
+    | every "cooldown" minutes; 0 disables reminders and flap protection.
+    | Listen for the AlertTriggered and AlertResolved events for other channels.
+    |
+    */
+
+    'alerts' => [
+        'enabled' => env('SERVER_PULSE_ALERTS_ENABLED', true),
+
+        'thresholds' => [
+            'cpu' => ['warning' => 80, 'critical' => 95],
+            'memory' => ['warning' => 80, 'critical' => 95],
+            'disk' => ['warning' => 80, 'critical' => 95],
+            'load' => ['warning' => null, 'critical' => null],
+        ],
+
+        'cooldown' => (int) env('SERVER_PULSE_ALERT_COOLDOWN', 60),
+
+        'notify' => [
+            'mail' => env('SERVER_PULSE_ALERT_MAIL'),
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Dashboard and API Routes
     |--------------------------------------------------------------------------
     |

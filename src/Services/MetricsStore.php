@@ -76,10 +76,11 @@ class MetricsStore
 
     /**
      * @param  array<string, mixed>  $counters
+     * @param  int|null  $ttl  Seconds; defaults to a few collection intervals.
      */
-    public function putPrevious(string $collector, array $counters): void
+    public function putPrevious(string $collector, array $counters, ?int $ttl = null): void
     {
-        $this->store()->put($this->key("previous:{$collector}"), $counters, $this->ttl());
+        $this->store()->put($this->key("previous:{$collector}"), $counters, max($ttl ?? 0, $this->ttl()));
     }
 
     private function store(): Cache

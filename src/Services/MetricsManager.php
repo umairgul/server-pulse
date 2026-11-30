@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Date;
 use InvalidArgumentException;
 use ServerPulse\ServerPulse\Contracts\MetricCollector;
 use ServerPulse\ServerPulse\DTOs\ServerSnapshot;
+use ServerPulse\ServerPulse\Models\Snapshot;
 use Throwable;
 
 class MetricsManager
@@ -17,6 +18,7 @@ class MetricsManager
     public function __construct(
         private readonly Container $container,
         private readonly MetricsStore $store,
+        private readonly HistoryRecorder $recorder,
         private readonly Config $config,
     ) {}
 
@@ -24,6 +26,7 @@ class MetricsManager
      * Run every enabled collector, store the snapshot as the latest one, and return it.
      *
      * A failing collector is recorded in the snapshot's errors and never stops the others.
+     * Completed aggregation periods are written to the database and checked for alerts.
      */
     public function collect(): ServerSnapshot
     {
@@ -48,6 +51,14 @@ class MetricsManager
         $this->store->putLatest($snapshot);
         $this->store->pushHistory($snapshot->toHistoryPoint());
 
+        // Database history and alerts must never cost the live snapshot, e.g. before the
+        // migrations have run. Failures are reported to the application's exception handler.
+        try {
+            $this->recorder->record($snapshot);
+        } catch (Throwable $e) {
+            report($e);
+        }
+
         return $snapshot;
     }
 
@@ -71,6 +82,44 @@ class MetricsManager
         }
 
         return array_values(array_filter($history, fn (array $point): bool => ($point['t'] ?? 0) > $sinceMs));
+    }
+
+    /**
+     * Aggregated chart points from the database for the last given number of seconds,
+     * averaged into at most $maxPoints buckets (disk keeps the bucket's maximum).
+     *
+     * @return list<array{t: int, cpu: float|null, memory: float|null, disk: float|null, rx: float|null, tx: float|null, load: float|null}>
+     */
+    public function storedHistory(int $seconds, int $maxPoints = 720): array
+    {
+        $points = array_values(Snapshot::query()
+            ->where('server_id', $this->config->string('server-pulse.server_id', 'default'))
+            ->where('collected_at', '>=', Date::now()->subSeconds($seconds))
+            ->orderBy('collected_at')
+            ->get()
+            ->map(fn (Snapshot $snapshot): array => $snapshot->toHistoryPoint())
+            ->all());
+
+        $size = (int) ceil(count($points) / max(1, $maxPoints));
+
+        if ($size <= 1) {
+            return $points;
+        }
+
+        return array_map(function (array $bucket): array {
+            $series = fn (string $key): array => array_values(array_filter(array_column($bucket, $key), is_float(...)));
+            $average = fn (string $key): ?float => ($values = $series($key)) === [] ? null : round(array_sum($values) / count($values), 2);
+
+            return [
+                't' => $bucket[0]['t'],
+                'cpu' => $average('cpu'),
+                'memory' => $average('memory'),
+                'disk' => ($disk = $series('disk')) === [] ? null : max($disk),
+                'rx' => $average('rx'),
+                'tx' => $average('tx'),
+                'load' => $average('load'),
+            ];
+        }, array_chunk($points, $size));
     }
 
     /**

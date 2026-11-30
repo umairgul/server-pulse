@@ -14,4 +14,5 @@ Route::middleware([...Config::array('server-pulse.dashboard.middleware', ['web',
         Route::get('/', DashboardController::class)->name('dashboard');
         Route::get('api/metrics', [MetricsController::class, 'latest'])->name('metrics');
         Route::get('api/history', [MetricsController::class, 'history'])->name('history');
+        Route::get('api/alerts', [MetricsController::class, 'alerts'])->name('alerts');
     });
